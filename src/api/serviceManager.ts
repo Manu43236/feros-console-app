@@ -14,9 +14,20 @@ export const serviceManagerApi = {
       { mechanicId: technicianId }
     ).then(r => r.data),
 
+  unassignTechnician: (serviceId: number, taskId: number) =>
+    apiClient.put<ApiResponse<unknown>>(
+      `/vehicle-services/${serviceId}/tasks/${taskId}/unassign`,
+      {}
+    ).then(r => r.data),
+
   addTask: (serviceId: number, body: { taskTypeId?: number; customName?: string }) =>
     apiClient.post<ApiResponse<unknown>>(
       `/vehicle-services/${serviceId}/tasks`,
       body
+    ).then(r => r.data),
+
+  removeTask: (serviceId: number, taskId: number) =>
+    apiClient.delete<ApiResponse<unknown>>(
+      `/vehicle-services/${serviceId}/tasks/${taskId}`
     ).then(r => r.data),
 }

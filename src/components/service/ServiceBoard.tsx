@@ -53,7 +53,9 @@ export interface ServiceBoardConfig {
   spareParts: { id: number; name: string; partNumber?: string }[]
   taskTypes: { id: number; name: string }[]
   onAssign: (serviceId: number, taskId: number, mechanicId: number) => Promise<unknown>
+  onUnassign?: (serviceId: number, taskId: number) => Promise<unknown>
   onAddTask: (serviceId: number, body: { taskTypeId?: number; customName?: string }) => Promise<unknown>
+  onRemoveTask?: (serviceId: number, taskId: number) => Promise<unknown>
   onRequestPart: (serviceId: number, taskId: number, body: { sparePartId: number; quantityRequested: number }) => Promise<unknown>
   onComplete: (serviceId: number, body: { completedDate: string; odometer?: number; completedCost?: number }) => Promise<unknown>
   onUploadBillDoc?: (serviceId: number, file: File) => Promise<string | undefined>
@@ -221,16 +223,36 @@ export function AddTaskDialog({ serviceId, cfg, onClose }: { serviceId: number; 
 }
 
 // ── Task Row ────────────────────────────────────────────────────────────────────
-function TaskRow({ task, serviceId, cfg, isExternal }: { task: BoardTask; serviceId: number; cfg: ServiceBoardConfig; isExternal?: boolean }) {
+function TaskRow({ task, serviceId, cfg, isExternal, canManage }: { task: BoardTask; serviceId: number; cfg: ServiceBoardConfig; isExternal?: boolean; canManage?: boolean }) {
   const [assignOpen, setAssignOpen] = useState(false)
   const [partOpen, setPartOpen] = useState(false)
+  const isDone = task.status === 'COMPLETED'
+  const unassignMut = useMutation({
+    mutationFn: () => cfg.onUnassign!(serviceId, task.id),
+    onSuccess: () => { toast.success('Technician unassigned'); cfg.onChanged() },
+    onError: (e: unknown) => toast.error(getApiError(e, 'Failed to unassign') || 'Failed to unassign'),
+  })
+  const removeMut = useMutation({
+    mutationFn: () => cfg.onRemoveTask!(serviceId, task.id),
+    onSuccess: () => { toast.success('Task removed'); cfg.onChanged() },
+    onError: (e: unknown) => toast.error(getApiError(e, 'Failed to remove task') || 'Failed to remove task'),
+  })
   return (
     <div className="py-2.5 border-b last:border-0 border-gray-50">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5 min-w-0">
           {taskChip(task.status)}
           <span className="text-sm text-gray-800 font-medium truncate">{task.displayName}</span>
-          {task.assignedMechanicName && <span className="flex items-center gap-1 text-xs text-gray-400"><User size={11} />{task.assignedMechanicName}</span>}
+          {task.assignedMechanicName && (
+            <span className="flex items-center gap-1 text-xs text-gray-400">
+              <User size={11} />{task.assignedMechanicName}
+              {!isExternal && canManage && !isDone && cfg.onUnassign && (
+                <button title="Unassign technician" disabled={unassignMut.isPending}
+                  onClick={() => unassignMut.mutate()}
+                  className="text-gray-300 hover:text-red-500 disabled:opacity-50"><X size={11} /></button>
+              )}
+            </span>
+          )}
         </div>
         {!isExternal && (
           <div className="flex items-center gap-1.5 shrink-0 ml-3">
@@ -238,6 +260,11 @@ function TaskRow({ task, serviceId, cfg, isExternal }: { task: BoardTask; servic
             <Button size="sm" variant="outline" className="h-7 text-xs gap-1 px-2 border-feros-navy/30 text-feros-navy hover:bg-feros-navy/5" onClick={() => setAssignOpen(true)}>
               <UserCheck size={11} />{task.assignedMechanicId ? 'Reassign' : 'Assign'}
             </Button>
+            {canManage && cfg.onRemoveTask && (
+              <Button size="sm" variant="outline" title="Remove task" disabled={removeMut.isPending}
+                className="h-7 w-7 p-0 text-gray-400 hover:text-red-600 hover:border-red-200"
+                onClick={() => removeMut.mutate()}><Trash2 size={12} /></Button>
+            )}
           </div>
         )}
       </div>
@@ -593,7 +620,7 @@ function ServiceCard({ service, cfg, isBreakdownService = false }: { service: Bo
           )}
           <div className="px-4 py-3">
             {service.tasks.length === 0 ? <p className="text-xs text-gray-400 py-1">No tasks on this service</p>
-              : service.tasks.map(task => <TaskRow key={task.id} task={task} serviceId={service.id} cfg={cfg} isExternal={isExternal} />)}
+              : service.tasks.map(task => <TaskRow key={task.id} task={task} serviceId={service.id} cfg={cfg} isExternal={isExternal} canManage={service.status !== 'COMPLETED'} />)}
           </div>
           <ServiceInlineDocs service={service} cfg={cfg} />
         </div>

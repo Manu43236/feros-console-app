@@ -3,7 +3,7 @@ import { format, parseISO, isValid } from 'date-fns'
 import {
   Wrench, MapPin, Calendar, IndianRupee, FileText,
   CheckCircle, Clock, Circle, Package, User, Play, CheckCircle2,
-  Upload, Trash2, Plus, FileDown, Paperclip,
+  Upload, Trash2, Plus, FileDown, Paperclip, X,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useQuery } from '@tanstack/react-query'
@@ -16,6 +16,7 @@ import { globalMastersApi } from '@/api/masters'
 import { AddTaskDialog, AssignTechnicianDialog, RequestPartDialog, type ServiceBoardConfig, type BoardTask } from '@/components/service/ServiceBoard'
 import { EquipmentServicePdfDialog } from './EquipmentServicePdfDialog'
 import { cn } from '@/lib/utils'
+import { getApiError } from '@/lib/apiError'
 
 function calcDuration(start?: string | null, end?: string | null): string | null {
   if (!start || !end) return null
@@ -109,6 +110,19 @@ export function EquipmentServiceDetailModal({ service, open, onClose, onChanged 
       toast.success(okMsg)
     } catch {
       toast.error('Something went wrong')
+    } finally { setBusy(false) }
+  }
+
+  // Like run(), but surfaces the server message (e.g. "remove parts first").
+  async function runSurfacing(fn: () => Promise<unknown>, okMsg: string, fallback: string) {
+    if (!svc) return
+    setBusy(true)
+    try {
+      await fn()
+      await reload(svc.equipmentId, svc.id)
+      toast.success(okMsg)
+    } catch (e) {
+      toast.error(getApiError(e, fallback) || fallback)
     } finally { setBusy(false) }
   }
 
@@ -263,7 +277,16 @@ export function EquipmentServiceDetailModal({ service, open, onClose, onChanged 
                       </div>
                       {(t.assignedMechanicName || t.mechanicStartedAt || t.mechanicClosedAt) && (
                         <div className="mt-1 ml-3.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                          {t.assignedMechanicName && <span className="flex items-center gap-1 text-xs text-gray-500"><User size={10} className="text-gray-400" /> {t.assignedMechanicName}</span>}
+                          {t.assignedMechanicName && (
+                            <span className="flex items-center gap-1 text-xs text-gray-500">
+                              <User size={10} className="text-gray-400" /> {t.assignedMechanicName}
+                              {canManage && t.status !== 'COMPLETED' && (
+                                <button title="Unassign technician" disabled={busy}
+                                  onClick={() => runSurfacing(() => equipmentApi.unassignTaskTechnician(svc.equipmentId, svc.id, t.id), 'Technician unassigned', 'Failed to unassign')}
+                                  className="text-gray-300 hover:text-red-500 disabled:opacity-50"><X size={11} /></button>
+                              )}
+                            </span>
+                          )}
                           {t.mechanicStartedAt && <span className="flex items-center gap-1 text-xs text-blue-500"><Play size={9} /> {fmtDt(t.mechanicStartedAt)}</span>}
                           {t.mechanicClosedAt && <span className="flex items-center gap-1 text-xs text-purple-500"><CheckCircle2 size={9} /> {fmtDt(t.mechanicClosedAt)}</span>}
                         </div>
@@ -274,6 +297,9 @@ export function EquipmentServiceDetailModal({ service, open, onClose, onChanged 
                             className="text-xs text-feros-navy hover:underline">{t.assignedMechanicId ? 'Reassign' : 'Assign'}</button>
                           <button onClick={() => setPartTask({ id: t.id, name: t.displayName ?? 'Task' })}
                             className="text-xs text-feros-navy hover:underline">Request Part</button>
+                          <button disabled={busy}
+                            onClick={() => runSurfacing(() => equipmentApi.removeTask(svc.equipmentId, svc.id, t.id), 'Task removed', 'Failed to remove task')}
+                            className="text-xs text-red-500 hover:underline disabled:opacity-50 flex items-center gap-1"><Trash2 size={11} /> Remove</button>
                         </div>
                       )}
                     </div>

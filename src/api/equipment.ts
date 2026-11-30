@@ -321,8 +321,12 @@ export const equipmentApi = {
   // Service tasks — technician + add task + parts (parity with vehicles)
   assignTaskTechnician: (id: number, serviceId: number, taskId: number, mechanicId: number) =>
     apiClient.put<ApiResponse<EquipmentServiceRecord>>(`/equipment/${id}/services/${serviceId}/tasks/${taskId}/assign`, { mechanicId }).then(r => r.data),
+  unassignTaskTechnician: (id: number, serviceId: number, taskId: number) =>
+    apiClient.put<ApiResponse<EquipmentServiceRecord>>(`/equipment/${id}/services/${serviceId}/tasks/${taskId}/unassign`, {}).then(r => r.data),
   addTask: (id: number, serviceId: number, body: { taskTypeId?: number; customName?: string; cost?: number }) =>
     apiClient.post<ApiResponse<EquipmentServiceRecord>>(`/equipment/${id}/services/${serviceId}/tasks`, body).then(r => r.data),
+  removeTask: (id: number, serviceId: number, taskId: number) =>
+    apiClient.delete<ApiResponse<EquipmentServiceRecord>>(`/equipment/${id}/services/${serviceId}/tasks/${taskId}`).then(r => r.data),
   requestPart: (id: number, serviceId: number, body: { sparePartId: number; quantityRequested: number; taskId?: number }) =>
     apiClient.post<ApiResponse<EquipmentServicePart>>(`/equipment/${id}/services/${serviceId}/parts`, body).then(r => r.data),
   getServiceParts: (id: number, serviceId: number) =>

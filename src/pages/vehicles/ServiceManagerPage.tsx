@@ -213,7 +213,9 @@ function VehicleServiceManagerView() {
     spareParts: partsRes?.data ?? [],
     taskTypes: typesRes?.data ?? [],
     onAssign: (serviceId, taskId, mechanicId) => serviceManagerApi.assignTechnician(serviceId, taskId, mechanicId),
+    onUnassign: (serviceId, taskId) => serviceManagerApi.unassignTechnician(serviceId, taskId),
     onAddTask: (serviceId, body) => serviceManagerApi.addTask(serviceId, body),
+    onRemoveTask: (serviceId, taskId) => serviceManagerApi.removeTask(serviceId, taskId),
     onRequestPart: (serviceId, taskId, body) => servicePartsApi.request(serviceId, { ...body, taskId }),
     onComplete: (serviceId, body) => vehicleServicesApi.complete(serviceId, { completedDate: body.completedDate, odometer: body.odometer, completedCost: body.completedCost }),
     onUploadBillDoc: async (serviceId, file) => {
