@@ -1,6 +1,6 @@
 import { getApiError } from '@/lib/apiError'
 import { useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { format } from 'date-fns'
 import { CheckCircle2, XCircle, Users } from 'lucide-react'
@@ -36,10 +36,27 @@ export function BulkGenerateDialog({ open, onClose, users }: {
   const [selectedIds, setSelected] = useState<Set<number>>(new Set())
   const [result, setResult]       = useState<BulkPayrollResult | null>(null)
 
+  // Staff who already have a (non-cancelled) payroll for the chosen month —
+  // cancelled ones can be regenerated so they stay selectable.
+  const { data: monthPayrolls } = useQuery({
+    queryKey: ['payrolls-for-month', month],
+    enabled: !!month,
+    queryFn: () => {
+      const [y, m] = month.split('-').map(Number)
+      return payrollApi.getAll({ month: m, year: y, size: 1000 })
+    },
+  })
+  const generatedIds = new Set(
+    (monthPayrolls?.data.content ?? [])
+      .filter(p => p.payrollStatus !== 'CANCELLED')
+      .map(p => p.userId),
+  )
+
   const eligibleUsers = users.filter(u => u.isActive && PAYROLL_ROLES.includes(u.role))
   const filteredUsers = roleFilter === 'ALL'
     ? eligibleUsers
     : eligibleUsers.filter(u => u.role === roleFilter)
+  const pendingUsers = filteredUsers.filter(u => !generatedIds.has(u.id))
 
   const availableRoles = [...new Set(eligibleUsers.map(u => u.role))].sort()
 
@@ -52,7 +69,7 @@ export function BulkGenerateDialog({ open, onClose, users }: {
   }
 
   function selectAll() {
-    setSelected(new Set(filteredUsers.map(u => u.id)))
+    setSelected(new Set(pendingUsers.map(u => u.id)))
   }
 
   function clearAll() {
@@ -160,7 +177,7 @@ export function BulkGenerateDialog({ open, onClose, users }: {
             <div>
               <Label>Pay Month <span className="text-red-500">*</span></Label>
               <Input type="month" value={month} max={LAST_MONTH}
-                onChange={e => setMonth(e.target.value)} className="mt-1" />
+                onChange={e => { setMonth(e.target.value); setSelected(new Set()) }} className="mt-1" />
             </div>
 
             {/* Role Filter + Select All */}
@@ -178,8 +195,8 @@ export function BulkGenerateDialog({ open, onClose, users }: {
                 />
               </div>
               <div className="flex gap-2 self-end">
-                <Button type="button" size="sm" variant="outline" onClick={selectAll}>
-                  Select All ({filteredUsers.length})
+                <Button type="button" size="sm" variant="outline" onClick={selectAll} disabled={pendingUsers.length === 0}>
+                  Select All ({pendingUsers.length})
                 </Button>
                 {selectedIds.size > 0 && (
                   <Button type="button" size="sm" variant="ghost" onClick={clearAll}>
@@ -194,28 +211,36 @@ export function BulkGenerateDialog({ open, onClose, users }: {
               <div className="bg-gray-50 border-b px-3 py-2 flex items-center gap-2">
                 <Users size={13} className="text-gray-400" />
                 <span className="text-xs font-semibold text-gray-500 uppercase">
-                  Staff — {selectedIds.size} selected of {filteredUsers.length}
+                  Staff — {selectedIds.size} selected of {pendingUsers.length} pending
+                  {month && generatedIds.size > 0 && (
+                    <span className="text-green-600 normal-case font-medium"> · {filteredUsers.length - pendingUsers.length} already generated</span>
+                  )}
                 </span>
               </div>
               {filteredUsers.length === 0 ? (
                 <p className="text-sm text-gray-400 text-center py-6">No eligible staff found</p>
               ) : (
                 <div className="max-h-60 overflow-y-auto divide-y">
-                  {filteredUsers.map(u => (
-                    <label
-                      key={u.id}
-                      className="flex items-center gap-3 px-3 py-2 hover:bg-gray-50 cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.has(u.id)}
-                        onChange={() => toggleUser(u.id)}
-                        className="h-4 w-4 rounded border-gray-300 text-blue-600"
-                      />
-                      <span className="text-sm text-gray-800 flex-1">{u.name}</span>
-                      <span className="text-xs text-gray-400">{u.role.replace('_', ' ')}</span>
-                    </label>
-                  ))}
+                  {filteredUsers.map(u => {
+                    const done = generatedIds.has(u.id)
+                    return (
+                      <label
+                        key={u.id}
+                        className={`flex items-center gap-3 px-3 py-2 ${done ? 'opacity-60 cursor-not-allowed bg-gray-50/60' : 'hover:bg-gray-50 cursor-pointer'}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={done ? false : selectedIds.has(u.id)}
+                          disabled={done}
+                          onChange={() => toggleUser(u.id)}
+                          className="h-4 w-4 rounded border-gray-300 text-blue-600"
+                        />
+                        <span className="text-sm text-gray-800 flex-1">{u.name}</span>
+                        {done && <span className="text-[11px] font-medium text-green-600">Already generated</span>}
+                        <span className="text-xs text-gray-400">{u.role.replace('_', ' ')}</span>
+                      </label>
+                    )
+                  })}
                 </div>
               )}
             </div>
