@@ -44,6 +44,8 @@ export const stockApi = {
   getStock:             () => apiClient.get<ApiResponse<StockItem[]>>('/inventory/stock').then(r => r.data),
   stockIn:              (data: { sparePartId: number; quantity: number; unitCost?: number; supplierName?: string; invoiceNo?: string; invoiceDate?: string; notes?: string }) =>
     apiClient.post<ApiResponse<void>>('/inventory/stock-in', data).then(r => r.data),
+  editStockIn:          (transactionId: number, data: { quantity: number; unitCost?: number; supplierName?: string; invoiceNo?: string; invoiceDate?: string; notes?: string }) =>
+    apiClient.put<ApiResponse<void>>(`/inventory/transactions/${transactionId}`, data).then(r => r.data),
   stockOut:             (data: { sparePartId: number; quantity: number; type: 'DAMAGE' | 'ADJUSTMENT'; notes?: string }) =>
     apiClient.post<ApiResponse<void>>('/inventory/stock-out', data).then(r => r.data),
   adjustStock:          (sparePartId: number, data: { newQuantity: number; unitCost?: number; reason?: string }) =>
