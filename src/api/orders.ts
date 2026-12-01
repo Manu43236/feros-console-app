@@ -30,6 +30,7 @@ export const ordersApi = {
   assignStaff:         (id: number, data: AssignStaffRequest)   => apiClient.post<ApiResponse<StaffAllocation>>(`/orders/${id}/assign-staff`, data).then(r => r.data),
   unassignStaff:       (id: number, staffAllocationId: number)  => apiClient.delete<ApiResponse<null>>(`/orders/${id}/staff-allocations/${staffAllocationId}`).then(r => r.data),
   updatePaymentStatus: (id: number, status: OrderPaymentStatus) => apiClient.patch<ApiResponse<Order>>(`/orders/${id}/payment-status`, null, { params: { status } }).then(r => r.data),
+  shortClose:          (id: number, data: { reason: string; note?: string }) => apiClient.post<ApiResponse<Order>>(`/orders/${id}/short-close`, data).then(r => r.data),
   getSettlement:       (id: number)                             => apiClient.get<ApiResponse<OrderSettlement>>(`/orders/${id}/settlement`).then(r => r.data),
   addPayment:          (id: number, data: OrderPaymentRequest)  => apiClient.post<ApiResponse<OrderSettlement>>(`/orders/${id}/payments`, data).then(r => r.data),
   deletePayment:       (id: number, paymentId: number)          => apiClient.delete<ApiResponse<OrderSettlement>>(`/orders/${id}/payments/${paymentId}`).then(r => r.data),

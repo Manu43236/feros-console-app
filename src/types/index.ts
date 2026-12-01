@@ -702,6 +702,7 @@ export interface DocumentListRow {
 
 // ─── Order ────────────────────────────────────────────────────────────────────
 export type OrderStatus = 'PENDING'|'PARTIALLY_ASSIGNED'|'FULLY_ASSIGNED'|'IN_TRANSIT'|'PARTIALLY_DELIVERED'|'DELIVERED'|'CANCELLED'|'COMPLETED'
+export type OrderShortCloseReason = 'CLIENT_CLOSED_BALANCE'|'SHORTAGE'|'CANCELLED_REMAINDER'|'OTHER'
 export type OrderPaymentStatus = 'UNPAID'|'ADVANCE_PAID'|'PARTIALLY_PAID'|'PAID'|'SETTLED'
 export type FreightRateType = 'PER_TON'|'PER_TRIP'|'PER_KM'
 export type BillingOn = 'LOADED_WEIGHT'|'DELIVERED_WEIGHT'
@@ -740,6 +741,7 @@ export interface Order {
   routeId?: number; routeName?: string
   freightRateType: FreightRateType; freightRate: number; billingOn: BillingOn
   totalFreightAmount?: number; orderStatus: OrderStatus; orderPaymentStatus: OrderPaymentStatus
+  shortCloseReason?: OrderShortCloseReason; shortCloseNote?: string
   specialInstructions?: string; remarks?: string
   vehicleAllocations?: VehicleAllocation[]
   allocationSummary?: AllocationSummary
@@ -2487,6 +2489,8 @@ export interface OrderRegisterRow {
   totalFreightAmount?: number
   orderStatus: string
   orderPaymentStatus: string
+  shortfallWeight?: number
+  shortCloseReason?: string
   invoiceStatus?: string
   advanceReceived?: number
   paidAmount?: number

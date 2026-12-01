@@ -116,17 +116,27 @@ const INVOICE_COLORS: Record<string, string> = {
   NOT_INVOICED: 'bg-gray-100 text-gray-600',
 }
 
+const SHORT_CLOSE_LABELS: Record<string, string> = {
+  CLIENT_CLOSED_BALANCE: 'Client closed balance',
+  SHORTAGE:              'Shortage',
+  CANCELLED_REMAINDER:   'Cancelled remainder',
+  OTHER:                 'Other',
+}
+
 function OrderRegisterTable({ rows, loading }: { rows: OrderRegisterRow[]; loading: boolean }) {
   return <ReportTable loading={loading}
     headers={['Order No.', 'Date', 'Exp. Delivery', 'Duration', 'Client', 'Material', 'From', 'To',
-      'Total Wt', 'Delivered Qty', 'Rate', 'Freight Amt', 'Advance', 'Paid', 'Deduction', 'Balance', 'Vehicles', 'Status', 'Payment', 'Invoice']}
+      'Total Wt', 'Delivered Qty', 'Shortfall', 'Short-close Reason', 'Rate', 'Freight Amt', 'Advance', 'Paid', 'Deduction', 'Balance', 'Vehicles', 'Status', 'Payment', 'Invoice']}
     rows={rows.map(r => [
       <span className="font-medium text-feros-navy">{r.orderNumber}</span>,
       r.orderDate, dash(r.expectedDeliveryDate),
       r.durationDays != null ? <span className="text-gray-600">{r.durationDays}d</span> : <span className="text-gray-300">—</span>,
       r.clientName, r.materialType,
       `${r.fromCity}, ${r.fromState}`, `${r.toCity}, ${r.toState}`,
-      dash(r.totalWeight), dash(r.totalWeightFulfilled), dash(r.freightRate), dash(r.totalFreightAmount),
+      dash(r.totalWeight), dash(r.totalWeightFulfilled),
+      r.shortfallWeight != null ? <span className="text-amber-600 font-medium">{r.shortfallWeight}</span> : <span className="text-gray-300">—</span>,
+      r.shortCloseReason ? <span className="text-amber-600">{SHORT_CLOSE_LABELS[r.shortCloseReason] ?? r.shortCloseReason}</span> : <span className="text-gray-300">—</span>,
+      dash(r.freightRate), dash(r.totalFreightAmount),
       dash(r.advanceReceived),
       dash(r.paidAmount),
       dash(r.deductionAmount),
@@ -504,11 +514,14 @@ const clientSummaryQuery = useQuery({
     setDownloading(true)
     try {
       if (tab === 'register') {
-        const headers = ['Order No.', 'Date', 'Exp. Delivery', 'Duration', 'Client', 'Material', 'From', 'To', 'Total Wt', 'Delivered Qty', 'Rate', 'Freight Amt', 'Advance', 'Paid', 'Deduction', 'Balance', 'Vehicles', 'Status', 'Payment', 'Invoice']
+        const headers = ['Order No.', 'Date', 'Exp. Delivery', 'Duration', 'Client', 'Material', 'From', 'To', 'Total Wt', 'Delivered Qty', 'Shortfall', 'Short-close Reason', 'Rate', 'Freight Amt', 'Advance', 'Paid', 'Deduction', 'Balance', 'Vehicles', 'Status', 'Payment', 'Invoice']
         const rows = registerRows.map(r => [
           r.orderNumber, r.orderDate, r.expectedDeliveryDate ?? '—', r.durationDays != null ? `${r.durationDays}d` : '—',
           r.clientName, r.materialType, `${r.fromCity}, ${r.fromState}`, `${r.toCity}, ${r.toState}`,
-          String(r.totalWeight ?? '—'), String(r.totalWeightFulfilled ?? '—'), String(r.freightRate ?? '—'), String(r.totalFreightAmount ?? '—'),
+          String(r.totalWeight ?? '—'), String(r.totalWeightFulfilled ?? '—'),
+          r.shortfallWeight != null ? String(r.shortfallWeight) : '—',
+          r.shortCloseReason ? (SHORT_CLOSE_LABELS[r.shortCloseReason] ?? r.shortCloseReason) : '—',
+          String(r.freightRate ?? '—'), String(r.totalFreightAmount ?? '—'),
           String(r.advanceReceived ?? '—'), String(r.paidAmount ?? '—'), String(r.deductionAmount ?? '—'), String(r.balance ?? '—'),
           String(r.vehicleCount), r.orderStatus, r.orderPaymentStatus, (r.invoiceStatus ?? 'NOT_INVOICED').replace(/_/g, ' '),
         ])

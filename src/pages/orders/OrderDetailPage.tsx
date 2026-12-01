@@ -19,7 +19,7 @@ import {
   Pencil, X, RefreshCw, FileText, ExternalLink, ClipboardList,
   AlertTriangle, CheckCircle, WrenchIcon, Wallet, Trash2,
 } from 'lucide-react'
-import type { Breakdown, BreakdownDuration, BreakdownType, OrderPayment, OrderPaymentType, DeductionReason, PaymentMode } from '@/types'
+import type { Breakdown, BreakdownDuration, BreakdownType, OrderPayment, OrderPaymentType, DeductionReason, PaymentMode, OrderShortCloseReason } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -1204,6 +1204,20 @@ export function OrderDetailPage() {
   const companyName  = useAuthStore(s => s.companyName) ?? ''
   const isSupervisor = role === 'SUPERVISOR'
   const [pdfLoading, setPdfLoading] = useState(false)
+  const [shortCloseOpen, setShortCloseOpen] = useState(false)
+  const [scReason, setScReason] = useState<OrderShortCloseReason>('CLIENT_CLOSED_BALANCE')
+  const [scNote, setScNote] = useState('')
+
+  const shortCloseMutation = useMutation({
+    mutationFn: () => ordersApi.shortClose(Number(orderId), { reason: scReason, note: scNote || undefined }),
+    onSuccess: () => {
+      toast.success('Order short-closed')
+      setShortCloseOpen(false); setScNote('')
+      qc.invalidateQueries({ queryKey: ['order', Number(orderId)] })
+      qc.invalidateQueries({ queryKey: ['orders'] })
+    },
+    onError: (e: unknown) => toast.error((e as any)?.response?.data?.message ?? 'Failed to short-close'),
+  })
 
   async function handlePdf() {
     if (!order) return
@@ -1224,6 +1238,12 @@ export function OrderDetailPage() {
 
   const canForceDeliver = ['ADMIN', 'SUPER_ADMIN', 'SUPERVISOR'].includes(role ?? '')
     && ['IN_TRANSIT', 'PARTIALLY_DELIVERED'].includes(order.orderStatus)
+
+  const delivered = Number(order.totalWeightFulfilled ?? 0)
+  const booked    = Number(order.totalWeight ?? 0)
+  const canShortClose = ['SUPER_ADMIN', 'ADMIN', 'OFFICE_STAFF'].includes(role ?? '')
+    && !['CANCELLED', 'COMPLETED'].includes(order.orderStatus)
+    && delivered > 0 && delivered < booked
 
   const canAssign   = !['DELIVERED', 'CANCELLED', 'COMPLETED'].includes(order.orderStatus)
   const canCancel        = !isSupervisor && ['PENDING', 'PARTIALLY_ASSIGNED'].includes(order.orderStatus)
@@ -1282,6 +1302,16 @@ export function OrderDetailPage() {
                   className="text-red-300 border-red-400/40 hover:bg-red-500/20 bg-transparent gap-1.5"
                 >
                   <X size={14} /> Cancel
+                </Button>
+              )}
+              {canShortClose && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShortCloseOpen(true)}
+                  className="text-amber-300 border-amber-400/40 hover:bg-amber-500/20 bg-transparent gap-1.5"
+                >
+                  <CheckCircle size={14} /> Close Short
                 </Button>
               )}
               <Button
@@ -1577,6 +1607,48 @@ export function OrderDetailPage() {
         onConfirm={() => { dlg?.onOk(); setDlg(null) }}
         onCancel={() => setDlg(null)}
       />
+
+      <Dialog open={shortCloseOpen} onOpenChange={setShortCloseOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Close Order Short</DialogTitle></DialogHeader>
+          <div className="space-y-4 text-sm">
+            <p className="text-gray-600">
+              Booked <b>{booked} {unit}</b>, delivered <b>{delivered} {unit}</b>. The remaining{' '}
+              <b>{(booked - delivered).toFixed(2)} {unit}</b> will be dropped and the order billed on the delivered
+              quantity. This completes the order.
+            </p>
+            <div>
+              <Label>Reason *</Label>
+              <select
+                value={scReason}
+                onChange={e => setScReason(e.target.value as OrderShortCloseReason)}
+                className="w-full mt-1 border rounded-md px-3 py-2 text-sm"
+              >
+                <option value="CLIENT_CLOSED_BALANCE">Client closed the balance</option>
+                <option value="SHORTAGE">Shortage</option>
+                <option value="CANCELLED_REMAINDER">Cancelled remainder</option>
+                <option value="OTHER">Other</option>
+              </select>
+            </div>
+            {scReason === 'OTHER' && (
+              <div>
+                <Label>Note</Label>
+                <Input value={scNote} onChange={e => setScNote(e.target.value)} placeholder="Specify the reason" />
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" size="sm" onClick={() => setShortCloseOpen(false)}>Cancel</Button>
+              <Button
+                size="sm"
+                disabled={shortCloseMutation.isPending || (scReason === 'OTHER' && !scNote.trim())}
+                onClick={() => shortCloseMutation.mutate()}
+              >
+                {shortCloseMutation.isPending ? 'Closing…' : 'Close Short'}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
