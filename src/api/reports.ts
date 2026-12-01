@@ -349,14 +349,14 @@ export const reportsApi = {
   },
 
   // ── Client Trip Summary ───────────────────────────────────────────────────
-  getClientTripSummary: (startDate: string, endDate: string) =>
+  getClientTripSummary: (startDate: string, endDate: string, scope?: 'INTRA_STATE' | 'INTER_STATE') =>
     apiClient.get<ApiResponse<ClientTripSummaryRow[]>>('/reports/trips/client-summary', {
-      params: { startDate, endDate },
+      params: { startDate, endDate, scope },
     }).then(r => r.data),
 
-  exportClientTripSummary: async (startDate: string, endDate: string, format: 'csv' | 'pdf') => {
+  exportClientTripSummary: async (startDate: string, endDate: string, format: 'csv' | 'pdf', scope?: 'INTRA_STATE' | 'INTER_STATE') => {
     const res = await apiClient.get('/reports/trips/client-summary/export', {
-      params: { startDate, endDate, format }, responseType: 'blob',
+      params: { startDate, endDate, scope, format }, responseType: 'blob',
     })
     triggerDownload(res.data as Blob, `client-trip-summary-${startDate}-${endDate}.${format}`)
   },

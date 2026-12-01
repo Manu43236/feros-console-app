@@ -319,6 +319,7 @@ export default function TripReportsPage() {
   const [tsClientFilters, setTsClientFilters] = useState<string[]>([])
   const [tsOrderFilters, setTsOrderFilters] = useState<string[]>([])
   const [tsStatusFilters, setTsStatusFilters] = useState<string[]>([])
+  const [csScope, setCsScope] = useState<'ALL' | 'INTRA_STATE' | 'INTER_STATE'>('ALL')
 
   function handleTabChange(key: TabKey) {
     setTab(key)
@@ -328,6 +329,7 @@ export default function TripReportsPage() {
     setTsClientFilters([])
     setTsOrderFilters([])
     setTsStatusFilters([])
+    setCsScope('ALL')
   }
 
   function applyPreset(p: DatePreset) {
@@ -359,8 +361,8 @@ export default function TripReportsPage() {
     enabled: tab === 'vehicle-summary',
   })
   const clientSummaryQuery = useQuery({
-    queryKey: ['report-client-trip-summary', startDate, endDate],
-    queryFn: () => reportsApi.getClientTripSummary(startDate, endDate),
+    queryKey: ['report-client-trip-summary', startDate, endDate, csScope],
+    queryFn: () => reportsApi.getClientTripSummary(startDate, endDate, csScope === 'ALL' ? undefined : csScope),
     enabled: tab === 'client-summary',
   })
   const tripSummaryQuery = useQuery({
@@ -424,7 +426,19 @@ export default function TripReportsPage() {
       } else if (tab === 'vehicle-summary') {
         await reportsApi.exportVehicleTripSummary(startDate, endDate, format)
       } else if (tab === 'client-summary') {
-        await reportsApi.exportClientTripSummary(startDate, endDate, format)
+        const rows = filteredClientSummaryRows
+        const headers = ['Client', 'Total Trips', 'Completed', 'In Transit', 'Cancelled', 'Invoices Completed', 'Invoices Pending', 'Total Alloc. Wt', 'Total Loaded Wt', 'Total Delivered Wt']
+        const csvRows = rows.map(r => [
+          r.clientName, r.totalTrips, r.completedTrips, r.inTransitTrips, r.cancelledTrips,
+          r.completedInvoiceCount, r.pendingInvoiceCount,
+          r.totalAllocatedWeight ?? 0, r.totalLoadedWeight ?? 0, r.totalDeliveredWeight ?? 0,
+        ])
+        const scopeLabel = csScope === 'ALL' ? 'All Trips' : csScope === 'INTRA_STATE' ? 'Local' : 'Out-station'
+        if (format === 'csv') {
+          triggerCsvDownload(headers, csvRows, `client-trip-summary-${startDate}-${endDate}.csv`)
+        } else {
+          await downloadTablePdf('Client Trip Summary', `${startDate} to ${endDate} · ${scopeLabel} · ${rows.length} clients`, headers, csvRows.map(r => r.map(String)), `client-trip-summary-${startDate}-${endDate}.pdf`)
+        }
       } else if (tab === 'trip-summary') {
         const rows = filteredTripSummaryRows
         if (format === 'csv') {
@@ -494,6 +508,16 @@ export default function TripReportsPage() {
   )
   const filteredDelayedRows = delayedRows.filter(r =>
     vehicleFilter === 'ALL' || r.vehicleRegistrationNumber === vehicleFilter
+  )
+
+  const clientSummaryRows = clientSummaryQuery.data?.data ?? []
+  const csClients = Array.from(new Set(clientSummaryRows.map(r => r.clientName).filter(Boolean))).sort()
+  const csClientOptions = [
+    { value: 'ALL', label: `All Clients (${clientSummaryRows.length})` },
+    ...csClients.map(c => ({ value: c, label: c })),
+  ]
+  const filteredClientSummaryRows = clientSummaryRows.filter(r =>
+    clientFilter === 'ALL' || r.clientName === clientFilter
   )
 
   const allTripSummaryRows = tripSummaryQuery.data?.data ?? []
@@ -570,6 +594,33 @@ export default function TripReportsPage() {
                 placeholder="All Statuses"
                 className="w-44"
               />
+            </div>
+          </>
+        )}
+
+        {/* Client Summary filters */}
+        {tab === 'client-summary' && (
+          <>
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Client</label>
+              <SearchableSelect
+                value={clientFilter}
+                onValueChange={setClientFilter}
+                options={csClientOptions}
+                className="w-52"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Trip Scope</label>
+              <select
+                value={csScope}
+                onChange={e => setCsScope(e.target.value as 'ALL' | 'INTRA_STATE' | 'INTER_STATE')}
+                className="h-9 rounded-md border border-gray-300 px-3 text-sm bg-white w-44"
+              >
+                <option value="ALL">All Trips</option>
+                <option value="INTRA_STATE">Local (same state)</option>
+                <option value="INTER_STATE">Out-station (inter-state)</option>
+              </select>
             </div>
           </>
         )}
@@ -688,7 +739,7 @@ export default function TripReportsPage() {
       {tab === 'weight-discrepancy' && <WeightDiscrepancyTable rows={filteredWeightRows}                          loading={weightDiscrepancyQuery.isLoading} />}
       {tab === 'delayed-deliveries' && <DelayedDeliveriesTable rows={filteredDelayedRows}                         loading={delayedQuery.isLoading} />}
       {tab === 'vehicle-summary'    && <VehicleSummaryTable    rows={vehicleSummaryQuery.data?.data ?? []}        loading={vehicleSummaryQuery.isLoading} />}
-      {tab === 'client-summary'     && <ClientSummaryTable     rows={clientSummaryQuery.data?.data ?? []}         loading={clientSummaryQuery.isLoading} />}
+      {tab === 'client-summary'     && <ClientSummaryTable     rows={filteredClientSummaryRows}                   loading={clientSummaryQuery.isLoading} />}
       {tab === 'trip-summary'       && <TripSummaryTable       rows={filteredTripSummaryRows}                      loading={tripSummaryQuery.isLoading} />}
     </div>
   )
