@@ -797,6 +797,7 @@ function TransactionDetailDrawer({ tx, canEdit, onClose }: { tx: SparePartsTrans
     unitCost: tx.unitCost != null ? String(tx.unitCost) : '',
     supplierName: tx.supplierName ?? '',
     invoiceNo: tx.invoiceNo ?? '',
+    receivedDate: tx.createdAt ? tx.createdAt.slice(0, 10) : '',
     invoiceDate: tx.invoiceDate ?? '',
     notes: tx.notes ?? '',
   })
@@ -807,6 +808,7 @@ function TransactionDetailDrawer({ tx, canEdit, onClose }: { tx: SparePartsTrans
       unitCost: form.unitCost ? Number(form.unitCost) : undefined,
       supplierName: form.supplierName || undefined,
       invoiceNo: form.invoiceNo || undefined,
+      receivedDate: form.receivedDate || undefined,
       invoiceDate: form.invoiceDate || undefined,
       notes: form.notes || undefined,
     }),
@@ -861,11 +863,16 @@ function TransactionDetailDrawer({ tx, canEdit, onClose }: { tx: SparePartsTrans
                 <Input value={form.supplierName} placeholder="Optional"
                   onChange={e => setForm(f => ({ ...f, supplierName: e.target.value }))} />
               </div>
+              <div>
+                <Label>Invoice No</Label>
+                <Input value={form.invoiceNo} placeholder="Optional"
+                  onChange={e => setForm(f => ({ ...f, invoiceNo: e.target.value }))} />
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <Label>Invoice No</Label>
-                  <Input value={form.invoiceNo} placeholder="Optional"
-                    onChange={e => setForm(f => ({ ...f, invoiceNo: e.target.value }))} />
+                  <Label>Received Date *</Label>
+                  <Input type="date" value={form.receivedDate}
+                    onChange={e => setForm(f => ({ ...f, receivedDate: e.target.value }))} />
                 </div>
                 <div>
                   <Label>Invoice Date</Label>
@@ -891,7 +898,7 @@ function TransactionDetailDrawer({ tx, canEdit, onClose }: { tx: SparePartsTrans
           ) : (
             <>
               <Button variant="outline" onClick={() => setMode('view')}>Cancel</Button>
-              <Button disabled={mutation.isPending || !(form.quantity > 0)} onClick={() => mutation.mutate()}>
+              <Button disabled={mutation.isPending || !(form.quantity > 0) || !form.receivedDate} onClick={() => mutation.mutate()}>
                 {mutation.isPending ? 'Saving…' : 'Save Changes'}
               </Button>
             </>
