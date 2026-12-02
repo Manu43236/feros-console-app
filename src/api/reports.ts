@@ -5,6 +5,7 @@ import type {
   DailyMachineAttendanceReport,
   VehicleMasterRow,
   FleetStatusRow,
+  FleetUtilizationRow,
   FuelMileageRow,
   BreakdownReportRow,
   DocumentExpiryRow,
@@ -204,6 +205,9 @@ export const reportsApi = {
   // ── Fleet Status ──────────────────────────────────────────────────────────
   getFleetStatus: (date: string) =>
     apiClient.get<ApiResponse<FleetStatusRow[]>>('/reports/vehicles/fleet-status', { params: { date } }).then(r => r.data),
+
+  getFleetUtilization: (start: string, end: string) =>
+    apiClient.get<ApiResponse<FleetUtilizationRow[]>>('/reports/vehicles/fleet-utilization', { params: { start, end } }).then(r => r.data),
 
   exportFleetStatus: async (date: string, format: 'csv' | 'pdf') => {
     const res = await apiClient.get('/reports/vehicles/fleet-status/export', {

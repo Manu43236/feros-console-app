@@ -9,9 +9,9 @@ import { Input } from '@/components/ui/input'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { cn } from '@/lib/utils'
 import { reportsApi } from '@/api/reports'
-import { downloadFleetStatusPdf, downloadFleetStatusSummaryPdf, downloadTablePdf } from './DailyFleetAttendancePdf'
+import { downloadFleetStatusPdf, downloadTablePdf } from './DailyFleetAttendancePdf'
 import type {
-  VehicleMasterRow, FleetStatusRow, FuelMileageRow,
+  VehicleMasterRow, FleetStatusRow, FleetUtilizationRow, FuelMileageRow,
   BreakdownReportRow, DocumentExpiryRow, MaintenanceServiceRow,
 } from '@/types'
 
@@ -26,6 +26,27 @@ const thisWeekStart = () => {
 const thisMonthStart = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`
+}
+
+// ── Fleet Summary date-range presets ─────────────────────────────────────────────
+const SUMMARY_RANGES = [
+  { value: 'today', label: 'Today',         days: 1 },
+  { value: '7',     label: 'Last 7 days',   days: 7 },
+  { value: '30',    label: 'Last 30 days',  days: 30 },
+  { value: '90',    label: 'Last 90 days',  days: 90 },
+  { value: '120',   label: 'Last 120 days', days: 120 },
+  { value: '365',   label: 'Last 365 days', days: 365 },
+] as const
+type SummaryRange = typeof SUMMARY_RANGES[number]['value']
+const minusDays = (dateStr: string, n: number) => {
+  const d = new Date(dateStr + 'T00:00:00Z')
+  d.setUTCDate(d.getUTCDate() - n)
+  return d.toISOString().split('T')[0]
+}
+function summaryRangeDates(r: SummaryRange): { start: string; end: string; days: number } {
+  const days = SUMMARY_RANGES.find(o => o.value === r)!.days
+  const end = todayStr()
+  return { start: minusDays(end, days - 1), end, days }
 }
 
 // ── Tab config ─────────────────────────────────────────────────────────────────
@@ -193,52 +214,59 @@ function FleetTable({ rows, loading }: { rows: FleetStatusRow[]; loading: boolea
 }
 
 
-interface FleetSummaryRow {
-  vehicleType: string; vehicleBodyType: string
-  total: number; available: number; assigned: number; onTrip: number
-  onLease: number; breakdown: number; breakdownInRepair: number; inService: number; utilization: number
-}
+interface FleetTypeAgg { vehicleType: string; vehicleBodyType: string; vehicles: number; busy: number }
 
-function buildFleetSummary(rows: FleetStatusRow[]): FleetSummaryRow[] {
-  const map = new Map<string, FleetSummaryRow>()
+// Aggregate per-vehicle utilization into one row per vehicle type + body type.
+function buildFleetUtilAgg(rows: FleetUtilizationRow[]): FleetTypeAgg[] {
+  const map = new Map<string, FleetTypeAgg>()
   for (const r of rows) {
     const vt = r.vehicleType ?? '—'
     const bt = r.vehicleBodyType ?? vt
     const key = `${vt}||${bt}`
-    if (!map.has(key)) map.set(key, { vehicleType: vt, vehicleBodyType: bt, total: 0, available: 0, assigned: 0, onTrip: 0, onLease: 0, breakdown: 0, breakdownInRepair: 0, inService: 0, utilization: 0 })
+    if (!map.has(key)) map.set(key, { vehicleType: vt, vehicleBodyType: bt, vehicles: 0, busy: 0 })
     const s = map.get(key)!
-    s.total++
-    const lbl = fleetStatusLabel(r)
-    if (lbl === 'AVAILABLE') s.available++
-    else if (lbl === 'ASSIGNED') s.assigned++
-    else if (lbl === 'ON_TRIP') s.onTrip++
-    else if (lbl === 'ON_LEASE') s.onLease++
-    else if (lbl === 'BREAKDOWN') s.breakdown++
-    else if (lbl === 'BREAKDOWN IN REPAIR') s.breakdownInRepair++
-    else if (lbl === 'MAINTENANCE IN REPAIR') s.inService++
+    s.vehicles++
+    s.busy += r.busyDays
   }
   return [...map.values()]
-    .map(s => ({ ...s, utilization: s.total > 0 ? Math.round((s.assigned + s.onTrip + s.onLease) / s.total * 100) : 0 }))
     .sort((a, b) => a.vehicleBodyType.localeCompare(b.vehicleBodyType) || tyreNum(a.vehicleType) - tyreNum(b.vehicleType))
 }
 
-function FleetSummaryTable({ rows, loading }: { rows: FleetStatusRow[]; loading: boolean }) {
-  const summary = buildFleetSummary(rows)
+const fleetTypeMatch = (r: FleetUtilizationRow, f: string) =>
+  f === 'ALL' || r.vehicleType === f || r.vehicleBodyType === f
+
+// Summary view: aggregate by type by default; drill to per-vehicle rows when a type is picked.
+function FleetUtilizationTable({ rows, loading, typeFilter }: { rows: FleetUtilizationRow[]; loading: boolean; typeFilter: string }) {
+  const totalDays = rows[0]?.totalDays ?? 0
+
+  if (typeFilter !== 'ALL') {
+    const filtered = rows.filter(r => fleetTypeMatch(r, typeFilter))
+      .sort((a, b) => (a.vehicleBodyType ?? '').localeCompare(b.vehicleBodyType ?? '')
+        || tyreNum(a.vehicleType) - tyreNum(b.vehicleType)
+        || a.registrationNumber.localeCompare(b.registrationNumber))
+    return <ReportTable
+      loading={loading}
+      headers={['Vehicle No.', 'Vehicle Type', 'Body Type', 'Overall Days', 'Busy Days']}
+      rows={filtered.map(r => [
+        <span className="font-medium">{r.registrationNumber}</span>,
+        dash(r.vehicleType),
+        dash(r.vehicleBodyType ?? r.vehicleType),
+        <span className="tabular-nums">{r.totalDays}</span>,
+        <span className="font-semibold tabular-nums text-orange-700">{r.busyDays}</span>,
+      ])}
+    />
+  }
+
+  const agg = buildFleetUtilAgg(rows)
   return <ReportTable
     loading={loading}
-    headers={['Vehicle Type', 'Body Type', 'Total', 'Available', 'Assigned', 'On Trip', 'On Lease', 'Breakdown', 'BDN In Repair', 'In Service', 'Utilization%']}
-    rows={summary.map(s => [
+    headers={['Vehicle Type', 'Body Type', 'Vehicles', 'Overall Days', 'Busy Days']}
+    rows={agg.map(s => [
       <span className="font-medium">{s.vehicleType}</span>,
       s.vehicleBodyType,
-      <span className="font-bold">{s.total}</span>,
-      <span className="text-green-700 font-medium">{s.available || '—'}</span>,
-      <span className="text-blue-700 font-medium">{s.assigned || '—'}</span>,
-      <span className="text-orange-700 font-medium">{s.onTrip || '—'}</span>,
-      <span className="text-purple-700 font-medium">{s.onLease || '—'}</span>,
-      <span className="text-red-700 font-medium">{s.breakdown || '—'}</span>,
-      <span className="text-red-700 font-medium">{s.breakdownInRepair || '—'}</span>,
-      <span className="text-yellow-700 font-medium">{s.inService || '—'}</span>,
-      <span className={s.utilization >= 70 ? 'text-green-700 font-bold' : s.utilization >= 40 ? 'text-orange-600 font-medium' : 'text-red-600 font-medium'}>{s.utilization}%</span>,
+      <span className="font-bold">{s.vehicles}</span>,
+      <span className="tabular-nums">{s.vehicles * totalDays}</span>,
+      <span className="font-semibold tabular-nums text-orange-700">{s.busy}</span>,
     ])}
   />
 }
@@ -337,6 +365,8 @@ export default function VehicleReportsPage() {
   const [downloading, setDownloading] = useState(false)
   const [fleetView, setFleetView] = useState<'detail' | 'summary'>('detail')
   const [fleetDate, setFleetDate] = useState(todayStr())
+  const [summaryRange, setSummaryRange] = useState<SummaryRange>('today')
+  const [summaryTypeFilter, setSummaryTypeFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [scopeFilter, setScopeFilter] = useState('ALL')
   const [vehicleFilter, setVehicleFilter] = useState('ALL')
@@ -361,6 +391,7 @@ export default function VehicleReportsPage() {
     setExpiryFrom('')
     setExpiryTo('')
     setFleetView('detail')
+    setSummaryTypeFilter('ALL')
   }
 
   function applyPreset(p: DatePreset) {
@@ -381,6 +412,12 @@ export default function VehicleReportsPage() {
     queryKey: ['report-fleet-status', fleetDate],
     queryFn: () => reportsApi.getFleetStatus(fleetDate),
     enabled: tab === 'fleet-status',
+  })
+  const summaryDates = summaryRangeDates(summaryRange)
+  const utilizationQuery = useQuery({
+    queryKey: ['report-fleet-utilization', summaryDates.start, summaryDates.end],
+    queryFn: () => reportsApi.getFleetUtilization(summaryDates.start, summaryDates.end),
+    enabled: tab === 'fleet-status' && fleetView === 'summary',
   })
 const fuelQuery = useQuery({
     queryKey: ['report-fuel-mileage', startDate, endDate],
@@ -435,17 +472,33 @@ const fuelQuery = useQuery({
         const allRows = (fleetQuery.data?.data ?? []).filter(r => scopeMatch(r, scopeFilter))
         const scopeSuffix = scopeFilter === 'ALL' ? '' : ` (${scopeFilter === 'INTER_STATE' ? 'Inter-State' : 'Intra-State'})`
         if (fleetView === 'summary') {
-          const summary = buildFleetSummary(allRows)
+          const utilRows = utilizationQuery.data?.data ?? []
+          const periodLabel = summaryRange === 'today'
+            ? summaryDates.end
+            : `${summaryDates.start} to ${summaryDates.end} (${summaryDates.days} days)`
+          let header: string[]
+          let dataRows: (string | number)[][]
+          if (summaryTypeFilter !== 'ALL') {
+            header = ['Vehicle No.', 'Vehicle Type', 'Body Type', 'Overall Days', 'Busy Days']
+            dataRows = utilRows.filter(r => fleetTypeMatch(r, summaryTypeFilter))
+              .sort((a, b) => (a.vehicleBodyType ?? '').localeCompare(b.vehicleBodyType ?? '')
+                || tyreNum(a.vehicleType) - tyreNum(b.vehicleType)
+                || a.registrationNumber.localeCompare(b.registrationNumber))
+              .map(r => [r.registrationNumber, r.vehicleType ?? '—', r.vehicleBodyType ?? r.vehicleType ?? '—', r.totalDays, r.busyDays])
+          } else {
+            const totalDays = utilRows[0]?.totalDays ?? 0
+            header = ['Vehicle Type', 'Body Type', 'Vehicles', 'Overall Days', 'Busy Days']
+            dataRows = buildFleetUtilAgg(utilRows).map(s => [s.vehicleType, s.vehicleBodyType, s.vehicles, s.vehicles * totalDays, s.busy])
+          }
+          const fname = `fleet-utilization-${summaryDates.start}-to-${summaryDates.end}`
           if (format === 'csv') {
-            const header = ['Vehicle Type', 'Body Type', 'Total', 'Available', 'Assigned', 'On Trip', 'On Lease', 'Breakdown', 'BDN In Repair', 'In Service', 'Utilization%']
-            const csvRows = summary.map(s => [s.vehicleType, s.vehicleBodyType, s.total, s.available, s.assigned, s.onTrip, s.onLease, s.breakdown, s.breakdownInRepair, s.inService, `${s.utilization}%`])
-            const content = [['S.No', ...header], ...csvRows.map((row, i) => [i + 1, ...row])].map(row => row.map(v => `"${v}"`).join(',')).join('\n')
+            const content = [['S.No', ...header], ...dataRows.map((row, i) => [i + 1, ...row])].map(row => row.map(v => `"${v}"`).join(',')).join('\n')
             const a = document.createElement('a')
             a.href = URL.createObjectURL(new Blob([content], { type: 'text/csv' }))
-            a.download = `fleet-status-summary-${fleetDate}.csv`
+            a.download = `${fname}.csv`
             a.click()
           } else {
-            await downloadFleetStatusSummaryPdf(summary, fleetDate)
+            await downloadTablePdf('Fleet Utilization', periodLabel, header, dataRows.map(row => row.map(String)), `${fname}.pdf`)
           }
         } else {
           const filtered = allRows.filter(r => {
@@ -609,9 +662,17 @@ const fuelQuery = useQuery({
               .filter(s => counts[s] != null)
               .map(s => ({ value: s, label: CHIP_LABELS[s] ?? s.replace(/_/g, ' '), count: counts[s], colors: STATUS_CHIP_COLORS[s] ?? { base: 'bg-gray-50 text-gray-600 border-gray-200', active: 'bg-gray-600 text-white border-gray-600' } })),
           ]
+          const utilRows = utilizationQuery.data?.data ?? []
+          const typeVals = Array.from(new Set(
+            utilRows.flatMap(r => [r.vehicleType, r.vehicleBodyType]).filter(Boolean) as string[]
+          )).sort()
+          const summaryTypeOptions = [
+            { value: 'ALL', label: `All Types (${utilRows.length})` },
+            ...typeVals.map(v => ({ value: v, label: v })),
+          ]
           return (
             <div className="flex flex-col gap-3 w-full">
-              {/* Detail / Summary sub-tabs + Scope filter */}
+              {/* Detail / Summary sub-tabs + view-specific controls */}
               <div className="flex gap-4 items-center flex-wrap">
                 <div className="flex gap-1">
                   {(['detail', 'summary'] as const).map(v => (
@@ -622,30 +683,52 @@ const fuelQuery = useQuery({
                     </button>
                   ))}
                 </div>
-                <div className="flex gap-1 items-center">
-                  <span className="text-xs text-gray-500 mr-1">Scope:</span>
-                  {([['ALL', 'All'], ['INTER_STATE', 'Inter-State'], ['INTRA_STATE', 'Intra-State']] as const).map(([val, lbl]) => (
-                    <button key={val} onClick={() => setScopeFilter(val)}
-                      className={cn('px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors',
-                        scopeFilter === val ? 'bg-feros-navy text-white border-feros-navy' : 'bg-white text-gray-600 border-gray-300 hover:border-gray-400')}>
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex gap-1 items-center">
-                  <span className="text-xs text-gray-500 mr-1">As on:</span>
-                  <Input type="date" value={fleetDate} max={todayStr()}
-                    onChange={e => setFleetDate(e.target.value || todayStr())} className="w-36" />
-                  {fleetDate !== todayStr() && (
-                    <button onClick={() => setFleetDate(todayStr())}
-                      className="text-xs text-feros-navy underline ml-1">Today</button>
-                  )}
-                </div>
+                {fleetView === 'detail' && <>
+                  <div className="flex gap-1 items-center">
+                    <span className="text-xs text-gray-500 mr-1">Scope:</span>
+                    {([['ALL', 'All'], ['INTER_STATE', 'Inter-State'], ['INTRA_STATE', 'Intra-State']] as const).map(([val, lbl]) => (
+                      <button key={val} onClick={() => setScopeFilter(val)}
+                        className={cn('px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors',
+                          scopeFilter === val ? 'bg-feros-navy text-white border-feros-navy' : 'bg-white text-gray-600 border-gray-300 hover:border-gray-400')}>
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-1 items-center">
+                    <span className="text-xs text-gray-500 mr-1">As on:</span>
+                    <Input type="date" value={fleetDate} max={todayStr()}
+                      onChange={e => setFleetDate(e.target.value || todayStr())} className="w-36" />
+                    {fleetDate !== todayStr() && (
+                      <button onClick={() => setFleetDate(todayStr())}
+                        className="text-xs text-feros-navy underline ml-1">Today</button>
+                    )}
+                  </div>
+                </>}
+                {fleetView === 'summary' && <>
+                  <div>
+                    <label className="block text-xs font-medium text-gray-600 mb-1">Period</label>
+                    <SearchableSelect value={summaryRange} onValueChange={v => setSummaryRange(v as SummaryRange)}
+                      options={SUMMARY_RANGES.map(o => ({ value: o.value, label: o.label }))} showSearch={false} className="w-40" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-gray-600 mb-1">Vehicle / Body Type</label>
+                    <SearchableSelect value={summaryTypeFilter} onValueChange={setSummaryTypeFilter}
+                      options={summaryTypeOptions} className="w-48" />
+                  </div>
+                </>}
               </div>
-              {fleetDate !== todayStr() && (
+              {fleetView === 'detail' && fleetDate !== todayStr() && (
                 <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-1.5">
                   Historical view — reconstructed from trips, leases, breakdowns &amp; services.
                   Vehicles booked to an order but not yet started that day show as <b>Available</b>.
+                </div>
+              )}
+              {fleetView === 'summary' && (
+                <div className="text-xs text-gray-600">
+                  {summaryRange === 'today'
+                    ? <>Showing <b>{summaryDates.end}</b></>
+                    : <>Showing <b>{summaryDates.start}</b> → <b>{summaryDates.end}</b> ({summaryDates.days} days)</>}
+                  {summaryTypeFilter !== 'ALL' && <> · per-vehicle for <b>{summaryTypeFilter}</b></>}
                 </div>
               )}
               {/* Chip filter — only for detail view */}
@@ -826,9 +909,10 @@ const fuelQuery = useQuery({
         })())}
         loading={fleetQuery.isLoading}
       />}
-      {tab === 'fleet-status' && fleetView === 'summary' && <FleetSummaryTable
-        rows={(fleetQuery.data?.data ?? []).filter(r => scopeMatch(r, scopeFilter))}
-        loading={fleetQuery.isLoading}
+      {tab === 'fleet-status' && fleetView === 'summary' && <FleetUtilizationTable
+        rows={utilizationQuery.data?.data ?? []}
+        loading={utilizationQuery.isLoading}
+        typeFilter={summaryTypeFilter}
       />}
 {tab === 'fuel-mileage'  && <FuelMileageTable rows={(fuelQuery.data?.data ?? []).filter(r => vehicleFilter === 'ALL' || r.registrationNumber === vehicleFilter)}        loading={fuelQuery.isLoading} />}
       {tab === 'breakdowns'    && <BreakdownsTable  rows={(breakdownQuery.data?.data ?? []).filter(r => vehicleFilter === 'ALL' || r.registrationNumber === vehicleFilter)}   loading={breakdownQuery.isLoading} />}

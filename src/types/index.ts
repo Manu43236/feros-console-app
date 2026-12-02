@@ -2071,6 +2071,15 @@ export interface FleetStatusRow {
   tripScope?: 'INTER_STATE' | 'INTRA_STATE' | null
 }
 
+export interface FleetUtilizationRow {
+  vehicleId: number
+  registrationNumber: string
+  vehicleType: string
+  vehicleBodyType?: string
+  totalDays: number
+  busyDays: number
+}
+
 export interface DailyFleetAttendanceRow {
   registrationNumber: string
   scope: string
