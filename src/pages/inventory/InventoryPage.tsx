@@ -20,6 +20,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Label } from '@/components/ui/label'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 
@@ -778,8 +779,19 @@ const fmtDateTime = (d?: string | null) => d ? new Date(d).toLocaleString('en-IN
 // Only purchase stock-in entries can be edited (reconciling the running balance is safe for these only).
 const isEditableTx = (t: SparePartsTransaction) => t.transactionType === 'IN' && t.referenceType === 'PURCHASE'
 
-function EditStockDialog({ tx, onClose }: { tx: SparePartsTransaction; onClose: () => void }) {
+function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex justify-between gap-4 py-2 border-b border-gray-100 last:border-0">
+      <span className="text-sm text-gray-500 shrink-0">{label}</span>
+      <span className="text-sm text-gray-900 text-right break-words">{children}</span>
+    </div>
+  )
+}
+
+function TransactionDetailDrawer({ tx, canEdit, onClose }: { tx: SparePartsTransaction; canEdit: boolean; onClose: () => void }) {
   const qc = useQueryClient()
+  const editable = canEdit && isEditableTx(tx)
+  const [mode, setMode] = useState<'view' | 'edit'>('view')
   const [form, setForm] = useState({
     quantity: tx.quantity,
     unitCost: tx.unitCost != null ? String(tx.unitCost) : '',
@@ -808,53 +820,85 @@ function EditStockDialog({ tx, onClose }: { tx: SparePartsTransaction; onClose: 
   })
 
   return (
-    <Dialog open onOpenChange={v => !v && onClose()}>
-      <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>Edit Stock Entry — {tx.partName}</DialogTitle></DialogHeader>
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <Sheet open onOpenChange={v => !v && onClose()}>
+      <SheetContent className="w-full sm:max-w-md flex flex-col p-0">
+        <SheetHeader className="px-6 py-4 border-b">
+          <SheetTitle className="flex items-center gap-2">{txChip(tx.transactionType)} {tx.partName}</SheetTitle>
+        </SheetHeader>
+
+        <div className="flex-1 overflow-y-auto px-6 py-4">
+          {mode === 'view' ? (
             <div>
-              <Label>Quantity *</Label>
-              <Input type="number" min={0.001} step="any" value={form.quantity}
-                onChange={e => setForm(f => ({ ...f, quantity: Number(e.target.value) }))} />
+              <DetailRow label="Date">{fmtDate(tx.createdAt)}</DetailRow>
+              <DetailRow label="Part">{tx.partName} <span className="text-gray-400">({tx.unit})</span></DetailRow>
+              <DetailRow label="Quantity">{tx.quantity} {tx.unit}</DetailRow>
+              {tx.serviceNumber && <DetailRow label="Service">{tx.serviceNumber}{(tx.vehicleRegistrationNumber || tx.equipmentName) ? ` · ${tx.vehicleRegistrationNumber ?? tx.equipmentName}` : ''}</DetailRow>}
+              {tx.requestedByName && <DetailRow label="Requested by">{tx.requestedByName}</DetailRow>}
+              {tx.supplierName && <DetailRow label="Supplier">{tx.supplierName}</DetailRow>}
+              {tx.invoiceNo && <DetailRow label="Invoice No">{tx.invoiceNo}</DetailRow>}
+              {tx.invoiceDate && <DetailRow label="Invoice Date">{fmtDate(tx.invoiceDate)}</DetailRow>}
+              <DetailRow label="Unit Price">{tx.unitCost ? `₹${tx.unitCost.toLocaleString('en-IN')}` : '—'}</DetailRow>
+              <DetailRow label="Total">{tx.totalCost ? `₹${tx.totalCost.toLocaleString('en-IN')}` : '—'}</DetailRow>
+              {tx.notes && <DetailRow label="Notes">{tx.notes}</DetailRow>}
+              <DetailRow label="Recorded by">{tx.createdByName}</DetailRow>
             </div>
-            <div>
-              <Label>Unit Cost (₹)</Label>
-              <Input type="number" min={0} placeholder="Optional" value={form.unitCost}
-                onChange={e => setForm(f => ({ ...f, unitCost: e.target.value }))} />
+          ) : (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <Label>Quantity *</Label>
+                  <Input type="number" min={0.001} step="any" value={form.quantity}
+                    onChange={e => setForm(f => ({ ...f, quantity: Number(e.target.value) }))} />
+                </div>
+                <div>
+                  <Label>Unit Cost (₹)</Label>
+                  <Input type="number" min={0} placeholder="Optional" value={form.unitCost}
+                    onChange={e => setForm(f => ({ ...f, unitCost: e.target.value }))} />
+                </div>
+              </div>
+              <div>
+                <Label>Supplier Name</Label>
+                <Input value={form.supplierName} placeholder="Optional"
+                  onChange={e => setForm(f => ({ ...f, supplierName: e.target.value }))} />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <Label>Invoice No</Label>
+                  <Input value={form.invoiceNo} placeholder="Optional"
+                    onChange={e => setForm(f => ({ ...f, invoiceNo: e.target.value }))} />
+                </div>
+                <div>
+                  <Label>Invoice Date</Label>
+                  <Input type="date" value={form.invoiceDate}
+                    onChange={e => setForm(f => ({ ...f, invoiceDate: e.target.value }))} />
+                </div>
+              </div>
+              <div>
+                <Label>Notes</Label>
+                <Input value={form.notes} placeholder="Optional"
+                  onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
+              </div>
             </div>
-          </div>
-          <div>
-            <Label>Supplier Name</Label>
-            <Input value={form.supplierName} placeholder="Optional"
-              onChange={e => setForm(f => ({ ...f, supplierName: e.target.value }))} />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <Label>Invoice No</Label>
-              <Input value={form.invoiceNo} placeholder="Optional"
-                onChange={e => setForm(f => ({ ...f, invoiceNo: e.target.value }))} />
-            </div>
-            <div>
-              <Label>Invoice Date</Label>
-              <Input type="date" value={form.invoiceDate}
-                onChange={e => setForm(f => ({ ...f, invoiceDate: e.target.value }))} />
-            </div>
-          </div>
-          <div>
-            <Label>Notes</Label>
-            <Input value={form.notes} placeholder="Optional"
-              onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
-          </div>
+          )}
         </div>
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={mutation.isPending || !(form.quantity > 0)} onClick={() => mutation.mutate()}>
-            {mutation.isPending ? 'Saving…' : 'Save Changes'}
-          </Button>
+
+        <div className="border-t px-6 py-3 flex justify-end gap-2">
+          {mode === 'view' ? (
+            <>
+              <Button variant="outline" onClick={onClose}>Close</Button>
+              {editable && <Button onClick={() => setMode('edit')}><Pencil size={14} className="mr-1" />Edit</Button>}
+            </>
+          ) : (
+            <>
+              <Button variant="outline" onClick={() => setMode('view')}>Cancel</Button>
+              <Button disabled={mutation.isPending || !(form.quantity > 0)} onClick={() => mutation.mutate()}>
+                {mutation.isPending ? 'Saving…' : 'Save Changes'}
+              </Button>
+            </>
+          )}
         </div>
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   )
 }
 
@@ -862,7 +906,7 @@ function TransactionsTab() {
   const { isEquipmentMode } = useSubscription()
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState<StockTransactionType | 'ALL'>('ALL')
-  const [editing, setEditing] = useState<SparePartsTransaction | null>(null)
+  const [selected, setSelected] = useState<SparePartsTransaction | null>(null)
 
   const role = useAuthStore(s => s.role)
   const canEdit = role === 'ADMIN' || role === 'OFFICE_STAFF' || role === 'STORE_KEEPER'
@@ -923,12 +967,11 @@ function TransactionsTab() {
                   <th className="text-left px-4 py-2.5 font-medium text-gray-600">By</th>
                   <th className="text-right px-4 py-2.5 font-medium text-gray-600">Unit Price</th>
                   <th className="text-right px-4 py-2.5 font-medium text-gray-600">Total</th>
-                  {canEdit && <th className="text-right px-4 py-2.5 font-medium text-gray-600">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y">
                 {filtered.map(t => (
-                  <tr key={t.id} className="hover:bg-gray-50">
+                  <tr key={t.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => setSelected(t)}>
                     <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{fmtDate(t.createdAt)}</td>
                     <td className="px-4 py-3">{txChip(t.transactionType)}</td>
                     <td className="px-4 py-3"><p className="font-medium text-gray-900">{t.partName}</p><p className="text-xs text-gray-400">{t.unit}</p></td>
@@ -943,13 +986,6 @@ function TransactionsTab() {
                     <td className="px-4 py-3 text-gray-600">{t.createdByName}</td>
                     <td className="px-4 py-3 text-right text-gray-700">{t.unitCost ? `₹${t.unitCost.toLocaleString('en-IN')}` : '—'}</td>
                     <td className="px-4 py-3 text-right text-gray-700">{t.totalCost ? `₹${t.totalCost.toLocaleString('en-IN')}` : '—'}</td>
-                    {canEdit && (
-                      <td className="px-4 py-3 text-right">
-                        {isEditableTx(t)
-                          ? <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => setEditing(t)}><Pencil size={14} className="mr-1" />Edit</Button>
-                          : <span className="text-gray-300">—</span>}
-                      </td>
-                    )}
                   </tr>
                 ))}
               </tbody>
@@ -958,7 +994,7 @@ function TransactionsTab() {
         )}
       </div>
 
-      {editing && <EditStockDialog tx={editing} onClose={() => setEditing(null)} />}
+      {selected && <TransactionDetailDrawer tx={selected} canEdit={canEdit} onClose={() => setSelected(null)} />}
     </div>
   )
 }
