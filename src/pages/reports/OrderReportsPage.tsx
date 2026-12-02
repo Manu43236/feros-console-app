@@ -153,7 +153,8 @@ function OrderRegisterTable({ rows, loading }: { rows: OrderRegisterRow[]; loadi
 function ClientSummaryTable({ rows, loading }: { rows: OrderClientSummaryRow[]; loading: boolean }) {
   return <ReportTable loading={loading}
     headers={['Client', 'Total Orders', 'Completed', 'In Progress', 'Cancelled',
-      'Total Wt', 'Fulfilled Wt', 'Total Freight', 'Balance']}
+      'Total Wt', 'Fulfilled Wt', 'Total Freight', 'Balance',
+      'Billing Pending', 'Billing Completed', 'Collection', 'Pending Value']}
     rows={rows.map(r => [
       <span className="font-medium">{r.clientName}</span>,
       <span className="font-medium">{r.totalOrders}</span>,
@@ -162,6 +163,10 @@ function ClientSummaryTable({ rows, loading }: { rows: OrderClientSummaryRow[]; 
       <span className={r.cancelledOrders > 0 ? 'text-red-600 font-medium' : 'text-gray-400'}>{r.cancelledOrders}</span>,
       dash(r.totalWeight), dash(r.totalWeightFulfilled), dash(r.totalFreightAmount),
       <span className={cn('font-medium', (r.balance ?? 0) > 0 ? 'text-amber-600' : 'text-green-600')}>{dash(r.balance)}</span>,
+      <span className={r.billingPendingOrders > 0 ? 'text-amber-600 font-medium' : 'text-gray-400'}>{r.billingPendingOrders}</span>,
+      <span className="text-green-700 font-medium">{r.billingCompletedOrders}</span>,
+      <span className="text-green-600 font-medium">{dash(r.collection)}</span>,
+      <span className={cn('font-medium', (r.pendingValue ?? 0) > 0 ? 'text-amber-600' : 'text-green-600')}>{dash(r.pendingValue)}</span>,
     ])}
   />
 }

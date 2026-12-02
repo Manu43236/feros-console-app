@@ -2526,6 +2526,10 @@ export interface OrderClientSummaryRow {
   totalWeightFulfilled: number
   totalFreightAmount: number
   balance?: number
+  billingPendingOrders: number
+  billingCompletedOrders: number
+  collection?: number
+  pendingValue?: number
 }
 
 export interface OverdueOrderRow {
