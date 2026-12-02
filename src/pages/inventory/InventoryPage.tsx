@@ -8,7 +8,8 @@ import { equipmentApi } from '@/api/equipment'
 import { globalMastersApi } from '@/api/masters'
 import type { BulkInvoiceStockInResponse } from '@/api/inventory'
 import type { EquipmentServicePart } from '@/api/equipment'
-import type { ServicePart, StockTransactionType, BulkUploadResult, SparePart } from '@/types'
+import type { ServicePart, StockTransactionType, BulkUploadResult, SparePart, SparePartsTransaction } from '@/types'
+import { useAuthStore } from '@/store/authStore'
 import { realPartNumber } from '@/lib/utils'
 import { toast } from 'sonner'
 import {
@@ -774,10 +775,97 @@ function txChip(type: StockTransactionType) {
 const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
 const fmtDateTime = (d?: string | null) => d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
 
+// Only purchase stock-in entries can be edited (reconciling the running balance is safe for these only).
+const isEditableTx = (t: SparePartsTransaction) => t.transactionType === 'IN' && t.referenceType === 'PURCHASE'
+
+function EditStockDialog({ tx, onClose }: { tx: SparePartsTransaction; onClose: () => void }) {
+  const qc = useQueryClient()
+  const [form, setForm] = useState({
+    quantity: tx.quantity,
+    unitCost: tx.unitCost != null ? String(tx.unitCost) : '',
+    supplierName: tx.supplierName ?? '',
+    invoiceNo: tx.invoiceNo ?? '',
+    invoiceDate: tx.invoiceDate ?? '',
+    notes: tx.notes ?? '',
+  })
+
+  const mutation = useMutation({
+    mutationFn: () => stockApi.editStockIn(tx.id, {
+      quantity: form.quantity,
+      unitCost: form.unitCost ? Number(form.unitCost) : undefined,
+      supplierName: form.supplierName || undefined,
+      invoiceNo: form.invoiceNo || undefined,
+      invoiceDate: form.invoiceDate || undefined,
+      notes: form.notes || undefined,
+    }),
+    onSuccess: () => {
+      toast.success('Stock entry updated successfully')
+      qc.invalidateQueries({ queryKey: ['stock'] })
+      qc.invalidateQueries({ queryKey: ['inventory-transactions'] })
+      onClose()
+    },
+    onError: (e: unknown) => toast.error(getApiError(e, 'Failed to update stock entry') ?? 'Failed to update stock entry'),
+  })
+
+  return (
+    <Dialog open onOpenChange={v => !v && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>Edit Stock Entry — {tx.partName}</DialogTitle></DialogHeader>
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <Label>Quantity *</Label>
+              <Input type="number" min={0.001} step="any" value={form.quantity}
+                onChange={e => setForm(f => ({ ...f, quantity: Number(e.target.value) }))} />
+            </div>
+            <div>
+              <Label>Unit Cost (₹)</Label>
+              <Input type="number" min={0} placeholder="Optional" value={form.unitCost}
+                onChange={e => setForm(f => ({ ...f, unitCost: e.target.value }))} />
+            </div>
+          </div>
+          <div>
+            <Label>Supplier Name</Label>
+            <Input value={form.supplierName} placeholder="Optional"
+              onChange={e => setForm(f => ({ ...f, supplierName: e.target.value }))} />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <Label>Invoice No</Label>
+              <Input value={form.invoiceNo} placeholder="Optional"
+                onChange={e => setForm(f => ({ ...f, invoiceNo: e.target.value }))} />
+            </div>
+            <div>
+              <Label>Invoice Date</Label>
+              <Input type="date" value={form.invoiceDate}
+                onChange={e => setForm(f => ({ ...f, invoiceDate: e.target.value }))} />
+            </div>
+          </div>
+          <div>
+            <Label>Notes</Label>
+            <Input value={form.notes} placeholder="Optional"
+              onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={mutation.isPending || !(form.quantity > 0)} onClick={() => mutation.mutate()}>
+            {mutation.isPending ? 'Saving…' : 'Save Changes'}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function TransactionsTab() {
   const { isEquipmentMode } = useSubscription()
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState<StockTransactionType | 'ALL'>('ALL')
+  const [editing, setEditing] = useState<SparePartsTransaction | null>(null)
+
+  const role = useAuthStore(s => s.role)
+  const canEdit = role === 'ADMIN' || role === 'OFFICE_STAFF' || role === 'STORE_KEEPER'
 
   const { data, isLoading } = useQuery({ queryKey: ['inventory-transactions'], queryFn: inventoryTransactionsApi.getAll })
   const transactions = data?.data ?? []
@@ -835,6 +923,7 @@ function TransactionsTab() {
                   <th className="text-left px-4 py-2.5 font-medium text-gray-600">By</th>
                   <th className="text-right px-4 py-2.5 font-medium text-gray-600">Unit Price</th>
                   <th className="text-right px-4 py-2.5 font-medium text-gray-600">Total</th>
+                  {canEdit && <th className="text-right px-4 py-2.5 font-medium text-gray-600">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -854,6 +943,13 @@ function TransactionsTab() {
                     <td className="px-4 py-3 text-gray-600">{t.createdByName}</td>
                     <td className="px-4 py-3 text-right text-gray-700">{t.unitCost ? `₹${t.unitCost.toLocaleString('en-IN')}` : '—'}</td>
                     <td className="px-4 py-3 text-right text-gray-700">{t.totalCost ? `₹${t.totalCost.toLocaleString('en-IN')}` : '—'}</td>
+                    {canEdit && (
+                      <td className="px-4 py-3 text-right">
+                        {isEditableTx(t)
+                          ? <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => setEditing(t)}><Pencil size={14} className="mr-1" />Edit</Button>
+                          : <span className="text-gray-300">—</span>}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -861,6 +957,8 @@ function TransactionsTab() {
           </div>
         )}
       </div>
+
+      {editing && <EditStockDialog tx={editing} onClose={() => setEditing(null)} />}
     </div>
   )
 }
