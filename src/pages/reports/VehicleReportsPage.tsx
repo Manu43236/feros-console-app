@@ -214,19 +214,26 @@ function FleetTable({ rows, loading }: { rows: FleetStatusRow[]; loading: boolea
 }
 
 
-interface FleetTypeAgg { vehicleType: string; vehicleBodyType: string; vehicles: number; busy: number }
+interface FleetTypeAgg {
+  vehicleType: string; vehicleBodyType: string; vehicles: number
+  assigned: number; inTransit: number; breakdown: number; onLease: number; available: number
+}
 
-// Aggregate per-vehicle utilization into one row per vehicle type + body type.
+// Aggregate per-vehicle day-buckets into one row per vehicle type + body type.
 function buildFleetUtilAgg(rows: FleetUtilizationRow[]): FleetTypeAgg[] {
   const map = new Map<string, FleetTypeAgg>()
   for (const r of rows) {
     const vt = r.vehicleType ?? '—'
     const bt = r.vehicleBodyType ?? vt
     const key = `${vt}||${bt}`
-    if (!map.has(key)) map.set(key, { vehicleType: vt, vehicleBodyType: bt, vehicles: 0, busy: 0 })
+    if (!map.has(key)) map.set(key, { vehicleType: vt, vehicleBodyType: bt, vehicles: 0, assigned: 0, inTransit: 0, breakdown: 0, onLease: 0, available: 0 })
     const s = map.get(key)!
     s.vehicles++
-    s.busy += r.busyDays
+    s.assigned += r.assignedDays
+    s.inTransit += r.inTransitDays
+    s.breakdown += r.breakdownDays
+    s.onLease += r.onLeaseDays
+    s.available += r.availableDays
   }
   return [...map.values()]
     .sort((a, b) => a.vehicleBodyType.localeCompare(b.vehicleBodyType) || tyreNum(a.vehicleType) - tyreNum(b.vehicleType))
@@ -234,6 +241,11 @@ function buildFleetUtilAgg(rows: FleetUtilizationRow[]): FleetTypeAgg[] {
 
 const fleetTypeMatch = (r: FleetUtilizationRow, f: string) =>
   f === 'ALL' || r.vehicleType === f || r.vehicleBodyType === f
+
+const num = (n: number, cls = 'text-gray-700') =>
+  <span className={cn('tabular-nums', cls)}>{n || '—'}</span>
+
+const BUCKET_HEADERS = ['Assigned', 'In-Transit', 'Breakdown/Service', 'On-Lease', 'Available']
 
 // Summary view: aggregate by type by default; drill to per-vehicle rows when a type is picked.
 function FleetUtilizationTable({ rows, loading, typeFilter }: { rows: FleetUtilizationRow[]; loading: boolean; typeFilter: string }) {
@@ -246,13 +258,17 @@ function FleetUtilizationTable({ rows, loading, typeFilter }: { rows: FleetUtili
         || a.registrationNumber.localeCompare(b.registrationNumber))
     return <ReportTable
       loading={loading}
-      headers={['Vehicle No.', 'Vehicle Type', 'Body Type', 'Overall Days', 'Busy Days']}
+      headers={['Vehicle No.', 'Vehicle Type', 'Body Type', 'Overall Days', ...BUCKET_HEADERS]}
       rows={filtered.map(r => [
         <span className="font-medium">{r.registrationNumber}</span>,
         dash(r.vehicleType),
         dash(r.vehicleBodyType ?? r.vehicleType),
-        <span className="tabular-nums">{r.totalDays}</span>,
-        <span className="font-semibold tabular-nums text-orange-700">{r.busyDays}</span>,
+        <span className="font-semibold tabular-nums">{r.totalDays}</span>,
+        num(r.assignedDays, 'text-blue-700 font-medium'),
+        num(r.inTransitDays, 'text-orange-700 font-medium'),
+        num(r.breakdownDays, 'text-red-700 font-medium'),
+        num(r.onLeaseDays, 'text-purple-700 font-medium'),
+        num(r.availableDays, 'text-green-700 font-medium'),
       ])}
     />
   }
@@ -260,13 +276,17 @@ function FleetUtilizationTable({ rows, loading, typeFilter }: { rows: FleetUtili
   const agg = buildFleetUtilAgg(rows)
   return <ReportTable
     loading={loading}
-    headers={['Vehicle Type', 'Body Type', 'Vehicles', 'Overall Days', 'Busy Days']}
+    headers={['Vehicle Type', 'Body Type', 'Vehicles', 'Overall Days', ...BUCKET_HEADERS]}
     rows={agg.map(s => [
       <span className="font-medium">{s.vehicleType}</span>,
       s.vehicleBodyType,
       <span className="font-bold">{s.vehicles}</span>,
-      <span className="tabular-nums">{s.vehicles * totalDays}</span>,
-      <span className="font-semibold tabular-nums text-orange-700">{s.busy}</span>,
+      <span className="font-semibold tabular-nums">{s.vehicles * totalDays}</span>,
+      num(s.assigned, 'text-blue-700 font-medium'),
+      num(s.inTransit, 'text-orange-700 font-medium'),
+      num(s.breakdown, 'text-red-700 font-medium'),
+      num(s.onLease, 'text-purple-700 font-medium'),
+      num(s.available, 'text-green-700 font-medium'),
     ])}
   />
 }
@@ -479,16 +499,18 @@ const fuelQuery = useQuery({
           let header: string[]
           let dataRows: (string | number)[][]
           if (summaryTypeFilter !== 'ALL') {
-            header = ['Vehicle No.', 'Vehicle Type', 'Body Type', 'Overall Days', 'Busy Days']
+            header = ['Vehicle No.', 'Vehicle Type', 'Body Type', 'Overall Days', ...BUCKET_HEADERS]
             dataRows = utilRows.filter(r => fleetTypeMatch(r, summaryTypeFilter))
               .sort((a, b) => (a.vehicleBodyType ?? '').localeCompare(b.vehicleBodyType ?? '')
                 || tyreNum(a.vehicleType) - tyreNum(b.vehicleType)
                 || a.registrationNumber.localeCompare(b.registrationNumber))
-              .map(r => [r.registrationNumber, r.vehicleType ?? '—', r.vehicleBodyType ?? r.vehicleType ?? '—', r.totalDays, r.busyDays])
+              .map(r => [r.registrationNumber, r.vehicleType ?? '—', r.vehicleBodyType ?? r.vehicleType ?? '—', r.totalDays,
+                r.assignedDays, r.inTransitDays, r.breakdownDays, r.onLeaseDays, r.availableDays])
           } else {
             const totalDays = utilRows[0]?.totalDays ?? 0
-            header = ['Vehicle Type', 'Body Type', 'Vehicles', 'Overall Days', 'Busy Days']
-            dataRows = buildFleetUtilAgg(utilRows).map(s => [s.vehicleType, s.vehicleBodyType, s.vehicles, s.vehicles * totalDays, s.busy])
+            header = ['Vehicle Type', 'Body Type', 'Vehicles', 'Overall Days', ...BUCKET_HEADERS]
+            dataRows = buildFleetUtilAgg(utilRows).map(s => [s.vehicleType, s.vehicleBodyType, s.vehicles, s.vehicles * totalDays,
+              s.assigned, s.inTransit, s.breakdown, s.onLease, s.available])
           }
           const fname = `fleet-utilization-${summaryDates.start}-to-${summaryDates.end}`
           if (format === 'csv') {

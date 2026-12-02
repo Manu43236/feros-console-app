@@ -2077,7 +2077,11 @@ export interface FleetUtilizationRow {
   vehicleType: string
   vehicleBodyType?: string
   totalDays: number
-  busyDays: number
+  assignedDays: number
+  inTransitDays: number
+  breakdownDays: number
+  onLeaseDays: number
+  availableDays: number
 }
 
 export interface DailyFleetAttendanceRow {
