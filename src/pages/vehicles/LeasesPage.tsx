@@ -1,5 +1,5 @@
 import { Spinner } from '@/components/ui/loader'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller, useFieldArray, type Resolver } from 'react-hook-form'
@@ -8,7 +8,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { vehicleLeasesApi } from '@/api/vehicleLeases'
 import { clientsApi } from '@/api/clients'
 import { toast } from 'sonner'
-import { Plus, KeyRound, Search } from 'lucide-react'
+import { Plus, KeyRound, Search, Eye } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -16,7 +16,7 @@ import { Badge } from '@/components/ui/badge'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { HScroll } from '@/components/ui/h-scroll'
-import type { LeaseStatus, RateType } from '@/types'
+import type { LeaseStatus, RateType, VehicleLease } from '@/types'
 import { cn } from '@/lib/utils'
 
 const STATUS_COLORS: Record<LeaseStatus, string> = {
@@ -214,6 +214,66 @@ function NewLeaseDialog({ open, onClose }: { open: boolean; onClose: () => void 
   )
 }
 
+function Row({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="flex justify-between gap-4 py-2 border-b border-gray-50 last:border-0">
+      <span className="text-sm text-gray-500 shrink-0">{label}</span>
+      <span className="text-sm text-gray-900 text-right">{value ?? '—'}</span>
+    </div>
+  )
+}
+
+function LeaseDetailsDrawer({ lease, onClose }: { lease: VehicleLease | null; onClose: () => void }) {
+  return (
+    <Sheet open={!!lease} onOpenChange={v => !v && onClose()}>
+      <SheetContent className="w-full sm:max-w-md overflow-y-auto">
+        {lease && (
+          <>
+            <SheetHeader>
+              <SheetTitle className="font-mono">{lease.leaseNumber}</SheetTitle>
+            </SheetHeader>
+            <div className="px-6 py-4 space-y-5">
+              <div className="flex items-center gap-2">
+                <Badge className={cn('text-xs', STATUS_COLORS[lease.status])}>{STATUS_LABELS[lease.status]}</Badge>
+                <span className="text-xs text-gray-400">
+                  Created {new Date(lease.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                </span>
+              </div>
+
+              <div>
+                <Row label="Client" value={lease.clientName} />
+                <Row label="Site / Location" value={lease.site} />
+                <Row label="Start Date" value={lease.startDate} />
+                <Row label="End Date" value={lease.endDate} />
+                <Row label="Rate Type" value={lease.rateType === 'MONTHLY' ? 'Per Month' : 'Per Day'} />
+                <Row label="Vehicles" value={lease.vehicleCount} />
+                <Row label="Shift Duty" value={lease.shiftDuty ? 'Yes' : 'No'} />
+                <Row label="Notes" value={lease.notes} />
+              </div>
+
+              {lease.shiftDuty && lease.shifts && lease.shifts.length > 0 && (
+                <div>
+                  <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">Shifts</h4>
+                  <div className="space-y-2">
+                    {lease.shifts.map(s => (
+                      <div key={s.id} className="rounded-lg border border-gray-100 px-3 py-2 text-sm">
+                        <div className="font-medium text-gray-800">Shift {s.shiftNumber}: {s.startTime}–{s.endTime}</div>
+                        <div className="text-xs text-gray-500 mt-0.5">
+                          Driver ₹{s.driverPay}{s.cleanerPay != null ? ` · Cleaner ₹${s.cleanerPay}` : ''}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </SheetContent>
+    </Sheet>
+  )
+}
+
 const ALL_STATUSES: LeaseStatus[] = ['DRAFT', 'ACTIVE', 'CLOSED']
 
 export default function LeasesPage() {
@@ -223,6 +283,7 @@ export default function LeasesPage() {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [showNew, setShowNew] = useState(false)
+  const [detailsLease, setDetailsLease] = useState<VehicleLease | null>(null)
 
   const { data: clientsRes } = useQuery({
     queryKey: ['clients', 0, ''],
@@ -338,6 +399,7 @@ export default function LeasesPage() {
                   <th className="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wide">Dates</th>
                   <th className="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wide">Rate</th>
                   <th className="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wide">Status</th>
+                  <th className="py-3 px-4"></th>
                 </tr>
               </thead>
               <tbody>
@@ -361,6 +423,14 @@ export default function LeasesPage() {
                         {STATUS_LABELS[lease.status]}
                       </Badge>
                     </td>
+                    <td className="py-3 px-4 text-right">
+                      <button
+                        onClick={e => { e.stopPropagation(); setDetailsLease(lease) }}
+                        title="View details"
+                        className="inline-flex items-center justify-center h-8 w-8 rounded-md text-gray-400 hover:text-feros-navy hover:bg-gray-100 transition-colors">
+                        <Eye size={16} />
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -370,6 +440,7 @@ export default function LeasesPage() {
       </div>
 
       <NewLeaseDialog open={showNew} onClose={() => setShowNew(false)} />
+      <LeaseDetailsDrawer lease={detailsLease} onClose={() => setDetailsLease(null)} />
     </div>
   )
 }
