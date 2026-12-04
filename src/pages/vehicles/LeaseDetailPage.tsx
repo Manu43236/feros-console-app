@@ -10,8 +10,9 @@ import { clientsApi } from '@/api/clients'
 import { toast } from 'sonner'
 import {
   ArrowLeft, Plus, Truck, CalendarDays, MapPin,
-  X, Receipt, User, Gauge, Building2, Clock, Play, Square,
+  X, Receipt, User, Gauge, Building2, Clock, Play, Square, Eye,
 } from 'lucide-react'
+import LeaseDetailsDrawer from './LeaseDetailsDrawer'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -925,6 +926,7 @@ export default function LeaseDetailPage() {
   const [extendDate, setExtendDate] = useState('')
   const [showExtend, setShowExtend] = useState(false)
   const [showCloseLease, setShowCloseLease] = useState(false)
+  const [showDetails, setShowDetails] = useState(false)
   const [closingAssignment, setClosingAssignment] = useState<LeaseVehicleAssignment | null>(null)
   const [assigningDivisionFor, setAssigningDivisionFor] = useState<LeaseVehicleAssignment | null>(null)
   const [assigningDriverFor, setAssigningDriverFor] = useState<LeaseVehicleAssignment | null>(null)
@@ -1080,6 +1082,10 @@ export default function LeaseDetailPage() {
               <ArrowLeft size={15} /> Leases
             </button>
             <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+              <Button size="sm" variant="outline" onClick={() => setShowDetails(true)}
+                className="text-blue-200 border-blue-300/40 hover:bg-white/10 bg-transparent gap-1.5">
+                <Eye size={14} /> View Details
+              </Button>
               {canEdit && (
                 <Button size="sm" variant="outline" onClick={() => setShowExtend(true)}
                   className="text-blue-200 border-blue-300/40 hover:bg-white/10 bg-transparent gap-1.5">
@@ -1606,6 +1612,8 @@ export default function LeaseDetailPage() {
           )}
         </div>
       )}
+
+      <LeaseDetailsDrawer lease={showDetails ? lease : null} onClose={() => setShowDetails(false)} />
 
       {/* ── Extend Dialog ── */}
       {showExtend && (

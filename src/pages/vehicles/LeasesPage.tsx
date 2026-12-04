@@ -1,5 +1,5 @@
 import { Spinner } from '@/components/ui/loader'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, Controller, useFieldArray, type Resolver } from 'react-hook-form'
@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { HScroll } from '@/components/ui/h-scroll'
+import LeaseDetailsDrawer from './LeaseDetailsDrawer'
 import type { LeaseStatus, RateType, VehicleLease } from '@/types'
 import { cn } from '@/lib/utils'
 
@@ -209,66 +210,6 @@ function NewLeaseDialog({ open, onClose }: { open: boolean; onClose: () => void 
             </Button>
           </div>
         </form>
-      </SheetContent>
-    </Sheet>
-  )
-}
-
-function Row({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="flex justify-between gap-4 py-2 border-b border-gray-50 last:border-0">
-      <span className="text-sm text-gray-500 shrink-0">{label}</span>
-      <span className="text-sm text-gray-900 text-right">{value ?? '—'}</span>
-    </div>
-  )
-}
-
-function LeaseDetailsDrawer({ lease, onClose }: { lease: VehicleLease | null; onClose: () => void }) {
-  return (
-    <Sheet open={!!lease} onOpenChange={v => !v && onClose()}>
-      <SheetContent className="w-full sm:max-w-md overflow-y-auto">
-        {lease && (
-          <>
-            <SheetHeader>
-              <SheetTitle className="font-mono">{lease.leaseNumber}</SheetTitle>
-            </SheetHeader>
-            <div className="px-6 py-4 space-y-5">
-              <div className="flex items-center gap-2">
-                <Badge className={cn('text-xs', STATUS_COLORS[lease.status])}>{STATUS_LABELS[lease.status]}</Badge>
-                <span className="text-xs text-gray-400">
-                  Created {new Date(lease.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
-                </span>
-              </div>
-
-              <div>
-                <Row label="Client" value={lease.clientName} />
-                <Row label="Site / Location" value={lease.site} />
-                <Row label="Start Date" value={lease.startDate} />
-                <Row label="End Date" value={lease.endDate} />
-                <Row label="Rate Type" value={lease.rateType === 'MONTHLY' ? 'Per Month' : 'Per Day'} />
-                <Row label="Vehicles" value={lease.vehicleCount} />
-                <Row label="Shift Duty" value={lease.shiftDuty ? 'Yes' : 'No'} />
-                <Row label="Notes" value={lease.notes} />
-              </div>
-
-              {lease.shiftDuty && lease.shifts && lease.shifts.length > 0 && (
-                <div>
-                  <h4 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">Shifts</h4>
-                  <div className="space-y-2">
-                    {lease.shifts.map(s => (
-                      <div key={s.id} className="rounded-lg border border-gray-100 px-3 py-2 text-sm">
-                        <div className="font-medium text-gray-800">Shift {s.shiftNumber}: {s.startTime}–{s.endTime}</div>
-                        <div className="text-xs text-gray-500 mt-0.5">
-                          Driver ₹{s.driverPay}{s.cleanerPay != null ? ` · Cleaner ₹${s.cleanerPay}` : ''}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </>
-        )}
       </SheetContent>
     </Sheet>
   )
