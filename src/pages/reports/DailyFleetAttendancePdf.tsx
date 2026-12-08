@@ -315,11 +315,12 @@ export async function downloadFleetStatusPdf(rows: FleetStatusRow[], statusLabel
 }
 
 // ── Generic filtered-table PDF ────────────────────────────────────────────────
-function GenericTableDoc({ title, subtitle, headers, rows }: {
+function GenericTableDoc({ title, subtitle, headers, rows, totals }: {
   title: string
   subtitle: string
   headers: string[]
   rows: string[][]
+  totals?: string[]
 }) {
   const colFlex = 1
   return (
@@ -343,6 +344,14 @@ function GenericTableDoc({ title, subtitle, headers, rows }: {
             ))}
           </View>
         ))}
+        {totals && (
+          <View style={{ flexDirection: 'row', backgroundColor: '#e8eef5', borderTop: `1pt solid ${NAVY}` }}>
+            <Text style={{ width: '5%', fontSize: 6, padding: '3 3', color: NAVY, fontWeight: 'bold' }}></Text>
+            {totals.map((cell, ci) => (
+              <Text key={ci} style={{ flex: colFlex, fontSize: 6, padding: '3 3', color: NAVY, fontWeight: 'bold' }}>{cell}</Text>
+            ))}
+          </View>
+        )}
         <Text style={{ marginTop: 6, fontSize: 6, color: '#999', textAlign: 'right' }}>
           {rows.length} record{rows.length !== 1 ? 's' : ''}
         </Text>
@@ -351,8 +360,8 @@ function GenericTableDoc({ title, subtitle, headers, rows }: {
   )
 }
 
-export async function downloadTablePdf(title: string, subtitle: string, headers: string[], rows: string[][], filename: string) {
-  const blob = await pdf(<GenericTableDoc title={title} subtitle={subtitle} headers={headers} rows={rows} />).toBlob()
+export async function downloadTablePdf(title: string, subtitle: string, headers: string[], rows: string[][], filename: string, totals?: string[]) {
+  const blob = await pdf(<GenericTableDoc title={title} subtitle={subtitle} headers={headers} rows={rows} totals={totals} />).toBlob()
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   a.download = filename
