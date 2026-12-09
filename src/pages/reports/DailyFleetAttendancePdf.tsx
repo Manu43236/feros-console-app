@@ -322,7 +322,16 @@ function GenericTableDoc({ title, subtitle, headers, rows, totals }: {
   rows: string[][]
   totals?: string[]
 }) {
-  const colFlex = 1
+  // Fixed column widths (not flex) so long unbreakable values wrap within their
+  // column instead of growing it past the page and overlapping the next column.
+  // Font + padding shrink as column count rises, matching the old iText layout.
+  const cols = headers.length
+  const serialW = cols > 15 ? 3 : 5
+  const colW = `${(100 - serialW) / cols}%`
+  const fs = cols > 22 ? 4.5 : cols > 16 ? 5 : cols > 11 ? 5.5 : 6
+  const pad: [number, number] = cols > 16 ? [2, 1.5] : [2.5, 3]
+  const cellBase = { width: colW, flexGrow: 0, flexShrink: 0, fontSize: fs, paddingVertical: pad[0], paddingHorizontal: pad[1] }
+  const serialBase = { width: `${serialW}%`, flexGrow: 0, flexShrink: 0, fontSize: fs, paddingVertical: pad[0], paddingHorizontal: pad[1] }
   return (
     <Document>
       <Page size="A4" orientation="landscape" style={S.page}>
@@ -330,25 +339,25 @@ function GenericTableDoc({ title, subtitle, headers, rows, totals }: {
         <Text style={{ fontSize: 12, fontWeight: 'bold', color: NAVY, textAlign: 'center' }}>{title}</Text>
         <Text style={{ fontSize: 7.5, textAlign: 'center', color: '#555', marginTop: 2 }}>{subtitle}</Text>
         <View style={{ borderBottom: `1.5pt solid ${NAVY}`, marginVertical: 6 }} />
-        <View style={{ flexDirection: 'row', backgroundColor: NAVY, borderRadius: 2 }}>
-          <Text style={{ width: '5%', color: '#fff', fontWeight: 'bold', fontSize: 6, padding: '3 3' }}>S.No</Text>
+        <View style={{ flexDirection: 'row', backgroundColor: NAVY, borderRadius: 2 }} wrap={false}>
+          <Text style={{ ...serialBase, color: '#fff', fontWeight: 'bold' }}>S.No</Text>
           {headers.map((h, i) => (
-            <Text key={i} style={{ flex: colFlex, color: '#fff', fontWeight: 'bold', fontSize: 6, padding: '3 3' }}>{h}</Text>
+            <Text key={i} style={{ ...cellBase, color: '#fff', fontWeight: 'bold' }}>{h}</Text>
           ))}
         </View>
         {rows.map((row, ri) => (
-          <View key={ri} style={{ flexDirection: 'row', backgroundColor: ri % 2 === 0 ? '#fff' : '#f8fafc', borderBottom: '0.5pt solid #e2e8f0' }}>
-            <Text style={{ width: '5%', fontSize: 6, padding: '2.5 3', color: '#374151' }}>{ri + 1}</Text>
+          <View key={ri} style={{ flexDirection: 'row', backgroundColor: ri % 2 === 0 ? '#fff' : '#f8fafc', borderBottom: '0.5pt solid #e2e8f0' }} wrap={false}>
+            <Text style={{ ...serialBase, color: '#374151' }}>{ri + 1}</Text>
             {row.map((cell, ci) => (
-              <Text key={ci} style={{ flex: colFlex, fontSize: 6, padding: '2.5 3', color: '#374151' }}>{cell}</Text>
+              <Text key={ci} style={{ ...cellBase, color: '#374151' }}>{cell}</Text>
             ))}
           </View>
         ))}
         {totals && (
-          <View style={{ flexDirection: 'row', backgroundColor: '#e8eef5', borderTop: `1pt solid ${NAVY}` }}>
-            <Text style={{ width: '5%', fontSize: 6, padding: '3 3', color: NAVY, fontWeight: 'bold' }}></Text>
+          <View style={{ flexDirection: 'row', backgroundColor: '#e8eef5', borderTop: `1pt solid ${NAVY}` }} wrap={false}>
+            <Text style={{ ...serialBase, color: NAVY, fontWeight: 'bold' }}>Total</Text>
             {totals.map((cell, ci) => (
-              <Text key={ci} style={{ flex: colFlex, fontSize: 6, padding: '3 3', color: NAVY, fontWeight: 'bold' }}>{cell}</Text>
+              <Text key={ci} style={{ ...cellBase, color: NAVY, fontWeight: 'bold' }}>{cell}</Text>
             ))}
           </View>
         )}
