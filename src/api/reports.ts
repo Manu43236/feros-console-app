@@ -225,9 +225,9 @@ export const reportsApi = {
       params: { startDate, endDate },
     }).then(r => r.data),
 
-  exportFuelMileage: async (startDate: string, endDate: string, format: 'csv' | 'pdf') => {
+  exportFuelMileage: async (startDate: string, endDate: string, format: 'csv' | 'pdf', vehicle?: string) => {
     const res = await apiClient.get('/reports/vehicles/fuel-mileage/export', {
-      params: { startDate, endDate, format }, responseType: 'blob',
+      params: { startDate, endDate, format, vehicle }, responseType: 'blob',
     })
     triggerDownload(res.data as Blob, `fuel-mileage-${startDate}-${endDate}.${format}`)
   },
@@ -238,9 +238,9 @@ export const reportsApi = {
       params: { startDate, endDate },
     }).then(r => r.data),
 
-  exportBreakdowns: async (startDate: string, endDate: string, format: 'csv' | 'pdf') => {
+  exportBreakdowns: async (startDate: string, endDate: string, format: 'csv' | 'pdf', vehicle?: string) => {
     const res = await apiClient.get('/reports/vehicles/breakdowns/export', {
-      params: { startDate, endDate, format }, responseType: 'blob',
+      params: { startDate, endDate, format, vehicle }, responseType: 'blob',
     })
     triggerDownload(res.data as Blob, `breakdowns-${startDate}-${endDate}.${format}`)
   },
@@ -264,9 +264,9 @@ export const reportsApi = {
       params: { startDate, endDate },
     }).then(r => r.data),
 
-  exportMaintenanceService: async (startDate: string, endDate: string, format: 'csv' | 'pdf') => {
+  exportMaintenanceService: async (startDate: string, endDate: string, format: 'csv' | 'pdf', vehicle?: string) => {
     const res = await apiClient.get('/reports/vehicles/maintenance-service/export', {
-      params: { startDate, endDate, format }, responseType: 'blob',
+      params: { startDate, endDate, format, vehicle }, responseType: 'blob',
     })
     triggerDownload(res.data as Blob, `maintenance-service-${startDate}-${endDate}.${format}`)
   },

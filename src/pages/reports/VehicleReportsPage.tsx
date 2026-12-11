@@ -619,8 +619,8 @@ const fuelQuery = useQuery({
           }
         }
       }
-      else if (tab === 'fuel-mileage') await reportsApi.exportFuelMileage(startDate, endDate, format)
-      else if (tab === 'breakdowns') await reportsApi.exportBreakdowns(startDate, endDate, format)
+      else if (tab === 'fuel-mileage') await reportsApi.exportFuelMileage(startDate, endDate, format, vehicleFilter)
+      else if (tab === 'breakdowns') await reportsApi.exportBreakdowns(startDate, endDate, format, vehicleFilter)
       else if (tab === 'doc-expiry') {
         const header = ['Vehicle No.', 'Vehicle Type', 'Document', 'Doc No.', 'Issue Date', 'Expiry Date', 'Issuer', 'Renewal Cost', 'Days Left', 'Status']
         const dataRows = docRows.map(r => [
@@ -642,7 +642,7 @@ const fuelQuery = useQuery({
           await downloadTablePdf('Vehicle Document Expiry Report', `As on ${todayStr()}`, header, dataRows, `document-expiry-${todayStr()}.pdf`, totalRow)
         }
       }
-      else if (tab === 'maintenance') await reportsApi.exportMaintenanceService(startDate, endDate, format)
+      else if (tab === 'maintenance') await reportsApi.exportMaintenanceService(startDate, endDate, format, vehicleFilter)
     } catch {
       toast.error('Export failed')
     } finally {
