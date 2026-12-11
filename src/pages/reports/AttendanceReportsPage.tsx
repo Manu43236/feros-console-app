@@ -59,11 +59,10 @@ function Badge({ label }: { label: string }) {
 }
 
 // ── Generic table ──────────────────────────────────────────────────────────────
-function ReportTable({ headers, rows, loading, totals }: {
+function ReportTable({ headers, rows, loading }: {
   headers: string[]
   rows: React.ReactNode[][]
   loading: boolean
-  totals?: React.ReactNode[]
 }) {
   if (loading) return <div className="text-center py-16 text-gray-400 text-sm"><Spinner /></div>
   if (rows.length === 0) return (
@@ -93,16 +92,6 @@ function ReportTable({ headers, rows, loading, totals }: {
               </tr>
             ))}
           </tbody>
-          {totals && (
-            <tfoot>
-              <tr className="bg-feros-navy/10 border-t-2 border-feros-navy font-semibold text-feros-navy">
-                <td className="px-4 py-2.5 whitespace-nowrap">Total</td>
-                {totals.map((cell, j) => (
-                  <td key={j} className="px-4 py-2.5 whitespace-nowrap">{cell}</td>
-                ))}
-              </tr>
-            </tfoot>
-          )}
         </table>
         <div className="px-4 py-2 border-t bg-gray-50 text-xs text-gray-500">
           {rows.length} record{rows.length !== 1 ? 's' : ''}
@@ -118,31 +107,11 @@ function fmtTime(dt: string | null) {
   if (!dt) return '—'
   return new Date(dt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })
 }
-const sumBy = <T,>(rows: T[], get: (r: T) => number | null | undefined) =>
-  rows.reduce((a, r) => a + (get(r) ?? 0), 0)
-const fmtHours = (h: number) => `${Number.isInteger(h) ? h : h.toFixed(1)} h`
-
-// ── Totals-row builders (shared by on-screen footer and CSV/PDF export) ──────────
-// Daily register: only summable column is Hours (index given per layout).
-function dailyTotals(rows: AttendanceDailyRow[], hoursIdx: number, cols: number): string[] {
-  const out = Array(cols).fill('')
-  out[hoursIdx] = fmtHours(sumBy(rows, r => r.hoursWorked))
-  return out
-}
-function summaryTotals(rows: AttendanceSummaryRow[]): string[] {
-  const present = sumBy(rows, r => r.presentDays)
-  const total = sumBy(rows, r => r.totalRecords)
-  const pct = total > 0 ? Math.round((present / total) * 100) : 0
-  return ['', '', '', String(present), String(sumBy(rows, r => r.absentDays)),
-    String(sumBy(rows, r => r.leaveDays)), String(sumBy(rows, r => r.halfDays)),
-    String(sumBy(rows, r => r.otherDays)), String(total), `${pct}%`]
-}
 
 // ── Table renderers ────────────────────────────────────────────────────────────
 function DailyTable({ rows, loading }: { rows: AttendanceDailyRow[]; loading: boolean }) {
   return <ReportTable
     loading={loading}
-    totals={rows.length ? dailyTotals(rows, 7, 11) : undefined}
     headers={['Date', 'Employee', 'Role', 'Vehicle', 'Type', 'Mark In', 'Mark Out', 'Hours', 'Approval', 'Leave Type', 'Remarks']}
     rows={rows.map(r => [
       r.attendanceDate,
@@ -168,7 +137,6 @@ function DailyTable({ rows, loading }: { rows: AttendanceDailyRow[]; loading: bo
 function EquipmentTable({ rows, loading }: { rows: AttendanceDailyRow[]; loading: boolean }) {
   return <ReportTable
     loading={loading}
-    totals={rows.length ? dailyTotals(rows, 8, 12) : undefined}
     headers={['Date', 'Employee', 'Role', 'Equipment', 'Shift', 'Type', 'Mark In', 'Mark Out', 'Hours', 'Approval', 'Leave Type', 'Remarks']}
     rows={rows.map(r => [
       r.attendanceDate,
@@ -190,7 +158,6 @@ function EquipmentTable({ rows, loading }: { rows: AttendanceDailyRow[]; loading
 function SummaryTable({ rows, loading }: { rows: AttendanceSummaryRow[]; loading: boolean }) {
   return <ReportTable
     loading={loading}
-    totals={rows.length ? summaryTotals(rows) : undefined}
     headers={['Employee', 'Role', 'Vehicle', 'Present', 'Absent', 'Leave', 'Half Day', 'Other', 'Total', 'Present %']}
     rows={rows.map(r => [
       <span className="font-medium">{r.employeeName}</span>,
@@ -282,13 +249,6 @@ function RoleSummaryTable({ rows, loading }: { rows: AttendanceRoleSummaryRow[];
     <div className="text-center py-16 text-gray-400 text-sm">No records found for this period</div>
   )
   const HEADERS = ['Role', 'Staff Count', 'Pending', 'Present', 'Half Day', 'Leave', 'Holiday', 'Week Off', 'Absent', 'No Attendance']
-  const t = {
-    staffCount: sumBy(rows, r => r.staffCount), pending: sumBy(rows, r => r.pending),
-    present: sumBy(rows, r => r.present), halfDay: sumBy(rows, r => r.halfDay),
-    onLeave: sumBy(rows, r => r.onLeave), holiday: sumBy(rows, r => r.holiday),
-    weekOff: sumBy(rows, r => r.weekOff), absent: sumBy(rows, r => r.absent),
-    noAttendance: sumBy(rows, r => r.noAttendance),
-  }
   return (
     <div className="rounded-lg border overflow-hidden overflow-x-auto">
       <table className="min-w-full text-sm">
@@ -335,21 +295,6 @@ function RoleSummaryTable({ rows, loading }: { rows: AttendanceRoleSummaryRow[];
             </tr>
           ))}
         </tbody>
-        <tfoot>
-          <tr className="bg-feros-navy/10 border-t-2 border-feros-navy font-bold text-feros-navy">
-            <td className="px-4 py-3" />
-            <td className="px-4 py-3">TOTAL</td>
-            <td className="px-4 py-3">{t.staffCount}</td>
-            <td className="px-4 py-3">{t.pending}</td>
-            <td className="px-4 py-3">{t.present}</td>
-            <td className="px-4 py-3">{t.halfDay}</td>
-            <td className="px-4 py-3">{t.onLeave}</td>
-            <td className="px-4 py-3">{t.holiday}</td>
-            <td className="px-4 py-3">{t.weekOff}</td>
-            <td className="px-4 py-3">{t.absent}</td>
-            <td className="px-4 py-3">{t.noAttendance}</td>
-          </tr>
-        </tfoot>
       </table>
     </div>
   )
@@ -462,107 +407,82 @@ export default function AttendanceReportsPage() {
     enabled: tab === 'role-summary' || tab === 'office-staff',
   })
 
-  // Client-side table export: honors on-screen filters, appends an optional Total row.
-  async function exportTable(
-    format: 'csv' | 'pdf',
-    o: { title: string; subtitle: string; filename: string; headers: string[]; dataRows: (string | number)[][]; totals?: string[] },
-  ) {
-    if (format === 'csv') {
-      const content = [
-        ['S.No', ...o.headers],
-        ...o.dataRows.map((row, i) => [i + 1, ...row]),
-        ...(o.totals ? [['Total', ...o.totals]] : []),
-      ].map(row => row.map(v => `"${v}"`).join(',')).join('\n')
-      const a = document.createElement('a')
-      a.href = URL.createObjectURL(new Blob([content], { type: 'text/csv' }))
-      a.download = `${o.filename}.csv`
-      a.click()
-    } else {
-      await downloadTablePdf(o.title, o.subtitle, o.headers, o.dataRows.map(row => row.map(String)), `${o.filename}.pdf`, o.totals)
-    }
-  }
-
   async function handleDownload(format: 'csv' | 'pdf') {
     setDownloading(true)
     try {
       if (tab === 'daily' && dailyView === 'equipments') {
+        // Client-side export — equipment sub-tab (vehicle export stays server-rendered, untouched)
         const headers = ['Date', 'Employee', 'Role', 'Equipment', 'Shift', 'Type', 'Mark In', 'Mark Out', 'Hours', 'Approval', 'Leave Type', 'Remarks']
-        const dataRows = equipmentDaily.map(r => [
+        const csvRows = equipmentDaily.map(r => [
           r.attendanceDate, r.employeeName, r.role.replace(/_/g, ' '),
           r.equipmentRegistrationNumber ?? '—', r.shiftLabel ?? '—', r.attendanceType,
           fmtTime(r.markedAt), fmtTime(r.markedOutAt), r.hoursWorked != null ? `${r.hoursWorked} h` : '—',
           r.approvalStatus, r.leaveType ?? '—', r.remarks ?? '—',
         ])
-        await exportTable(format, {
-          title: 'Equipment Attendance — Daily Register', subtitle: `${startDate} to ${endDate}`,
-          filename: `equipment-attendance-${startDate}_${endDate}`,
-          headers, dataRows, totals: equipmentDaily.length ? dailyTotals(equipmentDaily, 8, 12) : undefined,
-        })
+        if (format === 'csv') {
+          const content = [['S.No', ...headers], ...csvRows.map((row, i) => [i + 1, ...row])].map(row => row.map(v => `"${v}"`).join(',')).join('\n')
+          const a = document.createElement('a')
+          a.href = URL.createObjectURL(new Blob([content], { type: 'text/csv' }))
+          a.download = `equipment-attendance-${startDate}_${endDate}.csv`
+          a.click()
+        } else {
+          await downloadTablePdf(
+            'Equipment Attendance — Daily Register',
+            `${startDate} to ${endDate}`,
+            headers, csvRows,
+            `equipment-attendance-${startDate}_${endDate}.pdf`,
+          )
+        }
       }
-      else if (tab === 'daily') {
-        const headers = ['Date', 'Employee', 'Role', 'Vehicle', 'Type', 'Mark In', 'Mark Out', 'Hours', 'Approval', 'Leave Type', 'Remarks']
-        const dataRows = filteredDaily.map(r => [
-          r.attendanceDate, r.employeeName, r.role.replace(/_/g, ' '),
-          (r.vehicleRegistrationNumber && r.vehicleRegistrationNumber !== '—' ? r.vehicleRegistrationNumber : '—')
-            + (r.isLease ? ' (Lease)' : '') + (r.shiftLabel ? ` ${r.shiftLabel}` : ''),
-          r.attendanceType, fmtTime(r.markedAt), fmtTime(r.markedOutAt),
-          r.hoursWorked != null ? `${r.hoursWorked} h` : '—',
-          r.approvalStatus, r.leaveType ?? '—', r.remarks ?? '—',
-        ])
-        await exportTable(format, {
-          title: 'Attendance — Daily Register', subtitle: `${startDate} to ${endDate}`,
-          filename: `attendance-daily-${startDate}_${endDate}`,
-          headers, dataRows, totals: filteredDaily.length ? dailyTotals(filteredDaily, 7, 11) : undefined,
-        })
-      }
-      else if (tab === 'summary') {
-        const headers = ['Employee', 'Role', 'Vehicle', 'Present', 'Absent', 'Leave', 'Half Day', 'Other', 'Total', 'Present %']
-        const dataRows = filteredSummary.map(r => [
-          r.employeeName, r.role.replace(/_/g, ' '), r.vehicleRegistrationNumber ?? '—',
-          String(r.presentDays), String(r.absentDays), String(r.leaveDays), String(r.halfDays),
-          String(r.otherDays), String(r.totalRecords), `${r.presentPercent}%`,
-        ])
-        await exportTable(format, {
-          title: 'Attendance — Monthly Summary', subtitle: `${startDate} to ${endDate}`,
-          filename: `attendance-summary-${startDate}_${endDate}`,
-          headers, dataRows, totals: filteredSummary.length ? summaryTotals(filteredSummary) : undefined,
-        })
-      }
+      else if (tab === 'daily')   await reportsApi.exportAttendanceDaily(startDate, endDate, format)
+      else if (tab === 'summary') await reportsApi.exportAttendanceSummary(startDate, endDate, format)
       else if (tab === 'role-summary') {
         const rows = roleSummaryQuery.data?.data ?? []
         const headers = ['Role', 'Staff Count', 'Pending', 'Present', 'Half Day', 'Leave', 'Holiday', 'Week Off', 'Absent', 'No Attendance']
-        const dataRows = rows.map(r => [
+        const csvRows = rows.map(r => [
           ROLE_LABELS[r.role] ?? r.role.replace(/_/g, ' '),
           String(r.staffCount), String(r.pending), String(r.present),
           String(r.halfDay), String(r.onLeave), String(r.holiday), String(r.weekOff),
           String(r.absent), String(r.noAttendance),
         ])
-        const totals = rows.length ? ['',
-          String(sumBy(rows, r => r.staffCount)), String(sumBy(rows, r => r.pending)),
-          String(sumBy(rows, r => r.present)), String(sumBy(rows, r => r.halfDay)),
-          String(sumBy(rows, r => r.onLeave)), String(sumBy(rows, r => r.holiday)),
-          String(sumBy(rows, r => r.weekOff)), String(sumBy(rows, r => r.absent)),
-          String(sumBy(rows, r => r.noAttendance))] : undefined
-        await exportTable(format, {
-          title: 'Role Summary — Attendance Report', subtitle: `Date: ${roleSummaryDate}`,
-          filename: `role-summary-attendance-${roleSummaryDate}`,
-          headers, dataRows, totals,
-        })
+        if (format === 'csv') {
+          const content = [headers, ...csvRows].map(row => row.map(v => `"${v}"`).join(',')).join('\n')
+          const a = document.createElement('a')
+          a.href = URL.createObjectURL(new Blob([content], { type: 'text/csv' }))
+          a.download = `role-summary-attendance-${roleSummaryDate}.csv`
+          a.click()
+        } else {
+          await downloadTablePdf(
+            'Role Summary — Attendance Report',
+            `Date: ${roleSummaryDate}`,
+            headers,
+            csvRows,
+            `role-summary-attendance-${roleSummaryDate}.pdf`,
+          )
+        }
       } else if (tab === 'office-staff') {
         const office = (roleSummaryQuery.data?.data ?? []).filter(r => isOfficeRole(r.role))
         const headers = ['Role', 'Total', 'Present', 'Absent', 'Leave']
-        const dataRows = office.map(r => [
+        const csvRows = office.map(r => [
           ROLE_LABELS[r.role] ?? r.role.replace(/_/g, ' '),
           String(r.staffCount), String(r.present), String(r.absent), String(r.onLeave),
         ])
-        const totals = office.length ? ['',
-          String(sumBy(office, r => r.staffCount)), String(sumBy(office, r => r.present)),
-          String(sumBy(office, r => r.absent)), String(sumBy(office, r => r.onLeave))] : undefined
-        await exportTable(format, {
-          title: 'Office & Workshop Staff — Attendance', subtitle: `Date: ${roleSummaryDate}`,
-          filename: `office-staff-attendance-${roleSummaryDate}`,
-          headers, dataRows, totals,
-        })
+        const t = office.reduce((a, r) => [a[0] + r.staffCount, a[1] + r.present, a[2] + r.absent, a[3] + r.onLeave], [0, 0, 0, 0])
+        csvRows.push(['TOTAL', ...t.map(String)])
+        if (format === 'csv') {
+          const content = [headers, ...csvRows].map(row => row.map(v => `"${v}"`).join(',')).join('\n')
+          const a = document.createElement('a')
+          a.href = URL.createObjectURL(new Blob([content], { type: 'text/csv' }))
+          a.download = `office-staff-attendance-${roleSummaryDate}.csv`
+          a.click()
+        } else {
+          await downloadTablePdf(
+            'Office & Workshop Staff — Attendance',
+            `Date: ${roleSummaryDate}`,
+            headers, csvRows,
+            `office-staff-attendance-${roleSummaryDate}.pdf`,
+          )
+        }
       } else if (tab === 'fleet' && fleetView === 'machines') {
         const report = machineQuery.data?.data
         if (report) {
