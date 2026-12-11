@@ -484,10 +484,48 @@ const fuelQuery = useQuery({
   )
   const docStatusLabel = (s: string) => s === 'RED' ? 'Expired' : s === 'AMBER' ? 'Expiring' : 'Valid'
 
+  // ── Vehicle Master — client-side filters (shared by table + export) ──
+  const vmRows = (vehicleMasterQuery.data?.data ?? []).filter(r =>
+    (statusFilter === 'ALL' || r.currentStatus === statusFilter) &&
+    (brandFilter === 'ALL' || r.brand === brandFilter) &&
+    (fuelTypeFilter === 'ALL' || r.fuelType === fuelTypeFilter) &&
+    (ownershipFilter === 'ALL' || r.ownershipType === ownershipFilter) &&
+    (iotFilter === 'ALL' || (iotFilter === 'YES' ? r.isIot : !r.isIot)) &&
+    (financeFilter === 'ALL' || (financeFilter === 'YES' ? r.isFinanced : !r.isFinanced))
+  )
+
   async function handleDownload(format: 'csv' | 'pdf') {
     setDownloading(true)
     try {
-      if (tab === 'vehicle-master') await reportsApi.exportVehicleMaster(format)
+      if (tab === 'vehicle-master') {
+        const header = [
+          'Vehicle No.', 'Brand', 'Model', 'Type', 'Fuel Type', 'Ownership', 'Status',
+          'Capacity (T)', 'GVW', 'Mfg Year', 'Tank Cap.', 'Chassis No.', 'Engine No.',
+          'RC No.', 'RC Expiry', 'Insurance No.', 'Insurance Expiry', 'Permit Expiry', 'Fitness Expiry', 'PUC No.', 'PUC Expiry', 'Road Tax Expiry',
+          'Financed', 'Financer', 'Finance From', 'Finance To', 'IoT',
+        ]
+        const dataRows = vmRows.map(r => [
+          r.registrationNumber, r.brand ?? '—', r.model ?? '—', r.vehicleType ?? '—', r.fuelType ?? '—', r.ownershipType ?? '—', r.currentStatus ?? '—',
+          r.capacityInTons != null ? `${r.capacityInTons} T` : '—',
+          r.grossVehicleWeight != null ? `${r.grossVehicleWeight} T` : '—',
+          r.manufactureYear ?? '—',
+          r.fuelTankCapacity != null ? `${r.fuelTankCapacity} L` : '—',
+          r.chassisNumber ?? '—', r.engineNumber ?? '—',
+          r.rcNumber ?? '—', r.rcExpiry ?? '—', r.insuranceNumber ?? '—', r.insuranceExpiry ?? '—',
+          r.permitExpiry ?? '—', r.fitnessExpiry ?? '—', r.pucNumber ?? '—', r.pucExpiry ?? '—', r.roadTaxExpiry ?? '—',
+          r.isFinanced ? 'Yes' : 'No', r.financerName ?? '—', r.financeFrom ?? '—', r.financeTo ?? '—',
+          r.isIot ? 'Yes' : 'No',
+        ])
+        if (format === 'csv') {
+          const content = [['S.No', ...header], ...dataRows.map((row, i) => [i + 1, ...row])].map(row => row.map(v => `"${v}"`).join(',')).join('\n')
+          const a = document.createElement('a')
+          a.href = URL.createObjectURL(new Blob([content], { type: 'text/csv' }))
+          a.download = `vehicle-master-${todayStr()}.csv`
+          a.click()
+        } else {
+          await downloadTablePdf('Vehicle Master Report', `As on ${todayStr()}`, header, dataRows.map(row => row.map(String)), `vehicle-master-${todayStr()}.pdf`)
+        }
+      }
       else if (tab === 'fleet-status') {
         const allRows = (fleetQuery.data?.data ?? []).filter(r => scopeMatch(r, scopeFilter))
         const scopeSuffix = scopeFilter === 'ALL' ? '' : ` (${scopeFilter === 'INTER_STATE' ? 'Inter-State' : 'Intra-State'})`
@@ -912,14 +950,7 @@ const fuelQuery = useQuery({
 
       {/* Table */}
       {tab === 'vehicle-master' && <VehicleMasterTable
-        rows={(vehicleMasterQuery.data?.data ?? []).filter(r =>
-          (statusFilter === 'ALL' || r.currentStatus === statusFilter) &&
-          (brandFilter === 'ALL' || r.brand === brandFilter) &&
-          (fuelTypeFilter === 'ALL' || r.fuelType === fuelTypeFilter) &&
-          (ownershipFilter === 'ALL' || r.ownershipType === ownershipFilter) &&
-          (iotFilter === 'ALL' || (iotFilter === 'YES' ? r.isIot : !r.isIot)) &&
-          (financeFilter === 'ALL' || (financeFilter === 'YES' ? r.isFinanced : !r.isFinanced))
-        )}
+        rows={vmRows}
         loading={vehicleMasterQuery.isLoading}
       />}
       {tab === 'fleet-status' && fleetView === 'detail' && <FleetTable
