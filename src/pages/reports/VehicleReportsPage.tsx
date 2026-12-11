@@ -412,6 +412,7 @@ export default function VehicleReportsPage() {
     setExpiryTo('')
     setFleetView('detail')
     setSummaryTypeFilter('ALL')
+    if (key === 'breakdowns' && preset === 'today') applyPreset('this-month')
   }
 
   function applyPreset(p: DatePreset) {
@@ -865,7 +866,9 @@ const fuelQuery = useQuery({
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1">Period</label>
               <div className="flex gap-1">
-                {(['today', 'this-week', 'this-month', 'custom'] as DatePreset[]).map(p => (
+                {((tab === 'breakdowns'
+                  ? ['this-week', 'this-month', 'custom']
+                  : ['today', 'this-week', 'this-month', 'custom']) as DatePreset[]).map(p => (
                   <button
                     key={p}
                     onClick={() => applyPreset(p)}
