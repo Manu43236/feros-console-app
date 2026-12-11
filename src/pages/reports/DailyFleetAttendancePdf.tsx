@@ -322,46 +322,73 @@ function GenericTableDoc({ title, subtitle, headers, rows, totals }: {
   rows: string[][]
   totals?: string[]
 }) {
-  // Fixed column widths (not flex) so long unbreakable values wrap within their
-  // column instead of growing it past the page. Every cell is boxed with grid
-  // borders (like the server iText report) so columns read cleanly, never merged.
-  // Font + padding shrink as column count rises.
+  // Content-proportional column widths (like the server iText report): each column
+  // is sized to its widest value so long space-less tokens (chassis/engine/RC
+  // numbers) fit on one line instead of overflowing into the next column. The page
+  // widens when the columns need more room than an A4-landscape sheet; otherwise
+  // columns stretch to fill A4. Every cell is boxed with grid borders.
   const cols = headers.length
-  const serialW = cols > 15 ? 3 : 5
-  const colW = `${(100 - serialW) / cols}%`
-  const fs = cols > 22 ? 4.5 : cols > 16 ? 5 : cols > 11 ? 5.5 : 6
-  const pad: [number, number] = cols > 16 ? [3, 2] : [3.5, 3]
+  const fs = cols > 16 ? 5.5 : cols > 11 ? 6 : 7
+  const CHAR = fs * 0.58           // approx glyph advance (pt) for NotoSans at fs
+  const CELL_PAD = 7               // horizontal padding budget per cell (pt)
+  const MINW = 30, MAXW = 170, SERIAL = 24
+  const longestWord = (s: string) =>
+    String(s ?? '').split(/\s+/).reduce((m, w) => Math.max(m, w.length), 0)
+  const needChars = (ci: number) => {
+    let word = longestWord(headers[ci])
+    let full = headers[ci].length
+    for (const r of rows) {
+      word = Math.max(word, longestWord(r[ci] ?? ''))
+      full = Math.max(full, String(r[ci] ?? '').length)
+    }
+    // width must fit the longest unbreakable word on one line; multi-word text wraps
+    return Math.max(word, Math.min(full, word + 8))
+  }
+  let colPt = headers.map((_, ci) => Math.min(MAXW, Math.max(MINW, needChars(ci) * CHAR + CELL_PAD)))
+  const AVAIL_A4 = 842 - 40        // A4 landscape width minus page padding
+  const rawSum = SERIAL + colPt.reduce((a, b) => a + b, 0)
+  let serialPt = SERIAL
+  let pageW = 842
+  if (rawSum <= AVAIL_A4) {
+    const scale = AVAIL_A4 / rawSum // stretch narrow tables to fill the A4 sheet
+    colPt = colPt.map(w => w * scale)
+    serialPt = SERIAL * scale
+  } else {
+    pageW = Math.round(rawSum + 40) // widen the sheet to fit all columns
+  }
+  const pad: [number, number] = [3.5, 3]
   const BORDER = '#cbd5e1'
   const grid = { borderRightWidth: 0.5, borderBottomWidth: 0.5, borderColor: BORDER } as const
-  const cellBase = { width: colW, flexGrow: 0, flexShrink: 0, fontSize: fs, paddingVertical: pad[0], paddingHorizontal: pad[1], ...grid }
-  const serialBase = { width: `${serialW}%`, flexGrow: 0, flexShrink: 0, fontSize: fs, paddingVertical: pad[0], paddingHorizontal: pad[1], ...grid }
+  const cell = (w: number, extra: object) =>
+    ({ width: w, flexGrow: 0, flexShrink: 0, fontSize: fs, paddingVertical: pad[0], paddingHorizontal: pad[1], ...grid, ...extra })
+  const wmLeft = (pageW - 210) / 2
   return (
     <Document>
-      <Page size="A4" orientation="landscape" style={S.page}>
-        <Image style={S.watermark} src={ferosLogo} />
+      <Page size={[pageW, 595]} style={S.page}>
+        <Image style={{ position: 'absolute', top: 192, left: wmLeft, width: 210, opacity: 0.08 }} src={ferosLogo} fixed />
         <Text style={{ fontSize: 12, fontWeight: 'bold', color: NAVY, textAlign: 'center' }}>{title}</Text>
         <Text style={{ fontSize: 7.5, textAlign: 'center', color: '#555', marginTop: 2 }}>{subtitle}</Text>
         <View style={{ borderBottom: `1.5pt solid ${NAVY}`, marginVertical: 6 }} />
         <View style={{ borderTopWidth: 0.5, borderLeftWidth: 0.5, borderColor: BORDER }}>
           <View style={{ flexDirection: 'row', backgroundColor: NAVY }} fixed>
-            <Text style={{ ...serialBase, color: '#fff', fontWeight: 'bold' }}>S.No</Text>
+            <Text style={cell(serialPt, { color: '#fff', fontWeight: 'bold' })}>S.No</Text>
             {headers.map((h, i) => (
-              <Text key={i} style={{ ...cellBase, color: '#fff', fontWeight: 'bold' }}>{h}</Text>
+              <Text key={i} style={cell(colPt[i], { color: '#fff', fontWeight: 'bold' })}>{h}</Text>
             ))}
           </View>
           {rows.map((row, ri) => (
             <View key={ri} style={{ flexDirection: 'row', backgroundColor: ri % 2 === 0 ? '#fff' : '#f1f5f9' }} wrap={false}>
-              <Text style={{ ...serialBase, color: '#374151' }}>{ri + 1}</Text>
-              {row.map((cell, ci) => (
-                <Text key={ci} style={{ ...cellBase, color: '#374151' }}>{cell}</Text>
+              <Text style={cell(serialPt, { color: '#374151' })}>{ri + 1}</Text>
+              {row.map((c, ci) => (
+                <Text key={ci} style={cell(colPt[ci], { color: '#374151' })}>{c}</Text>
               ))}
             </View>
           ))}
           {totals && (
             <View style={{ flexDirection: 'row', backgroundColor: '#e8eef5' }} wrap={false}>
-              <Text style={{ ...serialBase, color: NAVY, fontWeight: 'bold' }}>Total</Text>
-              {totals.map((cell, ci) => (
-                <Text key={ci} style={{ ...cellBase, color: NAVY, fontWeight: 'bold' }}>{cell}</Text>
+              <Text style={cell(serialPt, { color: NAVY, fontWeight: 'bold' })}>Total</Text>
+              {totals.map((c, ci) => (
+                <Text key={ci} style={cell(colPt[ci], { color: NAVY, fontWeight: 'bold' })}>{c}</Text>
               ))}
             </View>
           )}
