@@ -195,9 +195,12 @@ export const reportsApi = {
   getVehicleMaster: () =>
     apiClient.get<ApiResponse<VehicleMasterRow[]>>('/reports/vehicles/master').then(r => r.data),
 
-  exportVehicleMaster: async (format: 'csv' | 'pdf') => {
+  exportVehicleMaster: async (
+    format: 'csv' | 'pdf',
+    filters?: { status?: string; brand?: string; fuelType?: string; ownership?: string; iot?: string; finance?: string },
+  ) => {
     const res = await apiClient.get('/reports/vehicles/master/export', {
-      params: { format }, responseType: 'blob',
+      params: { format, ...filters }, responseType: 'blob',
     })
     triggerDownload(res.data as Blob, `vehicle-master.${format}`)
   },
