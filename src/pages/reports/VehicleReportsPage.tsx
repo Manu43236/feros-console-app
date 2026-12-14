@@ -174,51 +174,6 @@ const FUEL_HEADERS = ['Vehicle No.', 'Type', 'Fill Ups', 'Total Litres', 'Total 
 const BREAKDOWN_HEADERS = ['Vehicle No.', 'Type', 'Date', 'Location', 'Breakdown Type', 'Reason', 'Status', 'Days Lost', 'Reported By']
 const MAINT_HEADERS = ['Vehicle No.', 'Type', 'Service No.', 'Service Date', 'Completed', 'Type', 'Triggered By', 'Reason', 'Tasks', 'Cost', 'Status', 'Vendor', 'Next Due KM', 'Raised At', 'Started At', 'Completed At', 'Duration']
 
-const vmTextRow = (r: VehicleMasterRow): string[] => [
-  r.registrationNumber, dash(r.brand), dash(r.model), dash(r.vehicleType), dash(r.fuelType), dash(r.ownershipType),
-  r.currentStatus ? r.currentStatus.replace(/_/g, ' ') : '—',
-  r.capacityInTons != null ? `${r.capacityInTons} T` : '—',
-  r.grossVehicleWeight != null ? `${r.grossVehicleWeight} T` : '—',
-  dash(r.manufactureYear),
-  r.fuelTankCapacity != null ? `${r.fuelTankCapacity} L` : '—',
-  dash(r.chassisNumber), dash(r.engineNumber),
-  dash(r.rcNumber), dash(r.rcExpiry), dash(r.insuranceNumber), dash(r.insuranceExpiry),
-  dash(r.permitExpiry), dash(r.fitnessExpiry), dash(r.pucNumber), dash(r.pucExpiry), dash(r.roadTaxExpiry),
-  r.isFinanced ? 'Yes' : 'No', dash(r.financerName), dash(r.financeFrom), dash(r.financeTo),
-  r.isIot ? 'Yes' : 'No',
-]
-const fuelTextRow = (r: FuelMileageRow): string[] => [
-  r.registrationNumber, dash(r.vehicleType), String(r.fillCount),
-  fmtNum(r.totalLitresFilled, 1) + (r.totalLitresFilled != null ? ' L' : ''),
-  fmtRupee(r.totalFuelCost), fmtNum(r.openingOdometer, 0), fmtNum(r.closingOdometer, 0),
-  fmtNum(r.totalKm, 0), fmtNum(r.mileageKmPerLitre),
-]
-const breakdownTextRow = (r: BreakdownReportRow): string[] => [
-  r.registrationNumber, dash(r.vehicleType),
-  r.breakdownDate ? r.breakdownDate.split('T')[0] : '—',
-  dash(r.location), r.breakdownType, dash(r.reason), r.status,
-  r.daysLost != null ? String(r.daysLost) : 'Ongoing', dash(r.reportedBy),
-]
-const maintTextRow = (r: MaintenanceServiceRow): string[] => [
-  r.registrationNumber, dash(r.vehicleType), dash(r.serviceNumber), dash(r.serviceDate), dash(r.completedDate),
-  r.serviceType, r.triggeredBy, dash(r.reason), String(r.taskCount), fmtRupee(r.totalCost), r.status,
-  dash(r.vendorName),
-  r.nextServiceDueOdometer != null ? `${r.nextServiceDueOdometer.toLocaleString('en-IN')} km` : '—',
-  fmtDt(r.raisedAt), fmtDt(r.startedAt), fmtDt(r.completedAt), dash(r.durationLabel),
-]
-
-// Download CSV built client-side so it honours on-screen (multi-select) filters.
-const csvEscape = (v: unknown) => `"${String(v).replace(/"/g, '""')}"`
-function downloadCsv(filename: string, headers: string[], rows: (string | number)[][], totalRow?: (string | number)[]) {
-  const lines: (string | number)[][] = [['S.No', ...headers], ...rows.map((r, i) => [i + 1, ...r])]
-  if (totalRow) lines.push(['Total', ...totalRow])
-  const content = lines.map(r => r.map(csvEscape).join(',')).join('\n')
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([content], { type: 'text/csv' }))
-  a.download = filename
-  a.click()
-}
-
 // ── Table renderers ────────────────────────────────────────────────────────────
 function VehicleMasterTable({ rows, loading }: { rows: VehicleMasterRow[]; loading: boolean }) {
   return <ReportTable
@@ -617,18 +572,10 @@ const fuelQuery = useQuery({
   async function handleDownload(format: 'csv' | 'pdf') {
     setDownloading(true)
     try {
-      if (tab === 'vehicle-master') {
-        const dataRows = vmRows.map(vmTextRow)
-        const totalRow = VM_HEADERS.map((_, i) => ({
-          7: `${fmtNum(sum(vmRows.map(r => r.capacityInTons)), 1)} T`,
-          8: `${fmtNum(sum(vmRows.map(r => r.grossVehicleWeight)), 1)} T`,
-          10: `${fmtNum(sum(vmRows.map(r => r.fuelTankCapacity)), 0)} L`,
-          22: `${vmRows.filter(r => r.isFinanced).length} financed`,
-          26: `${vmRows.filter(r => r.isIot).length} IoT`,
-        } as Record<number, string>)[i] ?? '')
-        if (format === 'csv') downloadCsv(`vehicle-master-${todayStr()}.csv`, VM_HEADERS, dataRows, totalRow)
-        else await downloadTablePdf('Vehicle Master', `As on ${todayStr()}`, VM_HEADERS, dataRows, `vehicle-master-${todayStr()}.pdf`, totalRow)
-      }
+      if (tab === 'vehicle-master') await reportsApi.exportVehicleMaster(format, {
+        status: statusFilters.join(','), brand: brandFilters.join(','), fuelType: fuelTypeFilters.join(','),
+        ownership: ownershipFilters.join(','), iot: iotFilter, finance: financeFilter,
+      })
       else if (tab === 'fleet-status') {
         const allRows = (fleetQuery.data?.data ?? []).filter(r => scopeMatch(r, scopeFilter))
         const scopeSuffix = scopeFilter === 'ALL' ? '' : ` (${scopeFilter === 'INTER_STATE' ? 'Inter-State' : 'Intra-State'})`
@@ -687,26 +634,8 @@ const fuelQuery = useQuery({
           }
         }
       }
-      else if (tab === 'fuel-mileage') {
-        const totLitres = sum(fuelRows.map(r => r.totalLitresFilled))
-        const totKm = sum(fuelRows.map(r => r.totalKm))
-        const totalRow = FUEL_HEADERS.map((_, i) => ({
-          2: String(sum(fuelRows.map(r => r.fillCount))),
-          3: `${fmtNum(totLitres, 1)} L`,
-          4: fmtRupee(sum(fuelRows.map(r => r.totalFuelCost))),
-          7: fmtNum(totKm, 0),
-          8: totLitres > 0 ? fmtNum(totKm / totLitres) : '—',
-        } as Record<number, string>)[i] ?? '')
-        const dataRows = fuelRows.map(fuelTextRow)
-        if (format === 'csv') downloadCsv(`fuel-mileage-${startDate}-${endDate}.csv`, FUEL_HEADERS, dataRows, totalRow)
-        else await downloadTablePdf('Fuel & Mileage', `${startDate} to ${endDate}`, FUEL_HEADERS, dataRows, `fuel-mileage-${startDate}-${endDate}.pdf`, totalRow)
-      }
-      else if (tab === 'breakdowns') {
-        const totalRow = BREAKDOWN_HEADERS.map((_, i) => i === 7 ? `${sum(breakdownRows.map(r => r.daysLost))} days` : '')
-        const dataRows = breakdownRows.map(breakdownTextRow)
-        if (format === 'csv') downloadCsv(`breakdowns-${startDate}-${endDate}.csv`, BREAKDOWN_HEADERS, dataRows, totalRow)
-        else await downloadTablePdf('Breakdowns', `${startDate} to ${endDate}`, BREAKDOWN_HEADERS, dataRows, `breakdowns-${startDate}-${endDate}.pdf`, totalRow)
-      }
+      else if (tab === 'fuel-mileage') await reportsApi.exportFuelMileage(startDate, endDate, format, vehicleFilters.join(','))
+      else if (tab === 'breakdowns') await reportsApi.exportBreakdowns(startDate, endDate, format, vehicleFilters.join(','))
       else if (tab === 'doc-expiry') {
         const header = ['Vehicle No.', 'Vehicle Type', 'Document', 'Doc No.', 'Issue Date', 'Expiry Date', 'Issuer', 'Renewal Cost', 'Days Left', 'Status']
         const dataRows = docRows.map(r => [
@@ -728,15 +657,7 @@ const fuelQuery = useQuery({
           await downloadTablePdf('Vehicle Document Expiry Report', `As on ${todayStr()}`, header, dataRows, `document-expiry-${todayStr()}.pdf`, totalRow)
         }
       }
-      else if (tab === 'maintenance') {
-        const totalRow = MAINT_HEADERS.map((_, i) => ({
-          8: String(sum(maintRows.map(r => r.taskCount))),
-          9: fmtRupee(sum(maintRows.map(r => r.totalCost))),
-        } as Record<number, string>)[i] ?? '')
-        const dataRows = maintRows.map(maintTextRow)
-        if (format === 'csv') downloadCsv(`maintenance-service-${startDate}-${endDate}.csv`, MAINT_HEADERS, dataRows, totalRow)
-        else await downloadTablePdf('Maintenance & Service', `${startDate} to ${endDate}`, MAINT_HEADERS, dataRows, `maintenance-service-${startDate}-${endDate}.pdf`, totalRow)
-      }
+      else if (tab === 'maintenance') await reportsApi.exportMaintenanceService(startDate, endDate, format, vehicleFilters.join(','))
     } catch {
       toast.error('Export failed')
     } finally {
