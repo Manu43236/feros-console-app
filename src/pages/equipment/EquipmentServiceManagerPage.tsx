@@ -120,7 +120,7 @@ export function EquipmentServiceManagerPage() {
       <ReportBreakdownDialog
         open={reportOpen}
         onClose={() => setReportOpen(false)}
-        machines={machines.map(m => ({ id: m.id, label: `${m.makeName} ${m.modelName}${m.serialNumber ? ` · ${m.serialNumber}` : ''}` }))}
+        machines={machines.map(m => ({ id: m.id, label: `${m.makeName} ${m.modelName}${m.registrationNumber ? ` · ${m.registrationNumber}` : ''}${m.serialNumber ? ` · ${m.serialNumber}` : ''}` }))}
       />
       {/* Machine picker before opening a new general service */}
       <Dialog open={pickOpen} onOpenChange={v => !v && setPickOpen(false)}>
@@ -128,7 +128,7 @@ export function EquipmentServiceManagerPage() {
           <DialogHeader><DialogTitle>Select Machine</DialogTitle></DialogHeader>
           <div className="space-y-4 pt-1">
             <SearchableSelect
-              options={machines.map(m => ({ value: String(m.id), label: `${m.makeName} ${m.modelName}${m.serialNumber ? ` · ${m.serialNumber}` : ''}` }))}
+              options={machines.map(m => ({ value: String(m.id), label: `${m.makeName} ${m.modelName}${m.registrationNumber ? ` · ${m.registrationNumber}` : ''}${m.serialNumber ? ` · ${m.serialNumber}` : ''}` }))}
               value={pickedId ? String(pickedId) : ''}
               onValueChange={val => setPickedId(Number(val))}
               placeholder="Search machine…"
