@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SearchableSelect } from '@/components/ui/searchable-select'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { equipmentApi } from '@/api/equipment'
 import type { EquipmentBreakdown } from '@/api/equipment'
@@ -25,10 +25,22 @@ const STATUS_PILL: Record<string, { label: string; cls: string }> = {
   RESOLVED:  { label: '✓ Resolved',   cls: 'bg-green-50 text-green-700 border-green-200' },
 }
 
+type BreakdownMachine = {
+  id: number
+  makeName: string
+  modelName: string
+  registrationNumber?: string | null
+  serialNumber?: string | null
+}
+
+function machineRegLabel(m: BreakdownMachine) {
+  return m.registrationNumber || m.serialNumber || `${m.makeName} ${m.modelName}`
+}
+
 export function ReportBreakdownDialog({ open, onClose, equipmentId, machines }: {
   open: boolean; onClose: () => void
   equipmentId?: number
-  machines?: { id: number; label: string }[]
+  machines?: BreakdownMachine[]
 }) {
   const qc = useQueryClient()
   const [machineId, setMachineId] = useState<number | null>(equipmentId ?? null)
@@ -37,6 +49,7 @@ export function ReportBreakdownDialog({ open, onClose, equipmentId, machines }: 
   const [notes, setNotes] = useState('')
 
   const targetId = equipmentId ?? machineId
+  const selected = machines?.find(m => m.id === machineId)
 
   const mut = useMutation({
     mutationFn: () => equipmentApi.reportBreakdown(targetId!, { reason, location: location || null, notes: notes || null }),
@@ -57,19 +70,25 @@ export function ReportBreakdownDialog({ open, onClose, equipmentId, machines }: 
   }
 
   return (
-    <Dialog open={open} onOpenChange={o => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>Report Breakdown</DialogTitle></DialogHeader>
-        <div className="space-y-3">
+    <Sheet open={open} onOpenChange={o => !o && onClose()}>
+      <SheetContent className="max-w-md">
+        <SheetHeader><SheetTitle>Report Breakdown</SheetTitle></SheetHeader>
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-3">
           {machines && (
             <div>
               <Label>Machine <span className="text-red-500">*</span></Label>
               <SearchableSelect
                 value={machineId != null ? String(machineId) : ''}
                 onValueChange={v => setMachineId(Number(v))}
-                options={machines.map(m => ({ value: String(m.id), label: m.label }))}
-                placeholder="Select machine"
+                options={machines.map(m => ({ value: String(m.id), label: machineRegLabel(m) }))}
+                placeholder="Select by registration number"
               />
+              {selected && (
+                <p className="mt-1.5 text-xs text-gray-500">
+                  {selected.makeName} {selected.modelName}
+                  {selected.serialNumber ? ` · ${selected.serialNumber}` : ''}
+                </p>
+              )}
             </div>
           )}
           <div>
@@ -89,15 +108,15 @@ export function ReportBreakdownDialog({ open, onClose, equipmentId, machines }: 
             <Input value={notes} onChange={e => setNotes(e.target.value)} placeholder="Optional" className="mt-1" />
           </div>
         </div>
-        <DialogFooter>
+        <div className="border-t px-6 py-4 flex justify-end gap-2 shrink-0">
           <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
           <Button size="sm" onClick={submit} disabled={mut.isPending}
             className="bg-[#1C1400] hover:bg-[#1C1400]/90 text-white">
             {mut.isPending ? 'Reporting…' : 'Report Breakdown'}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+      </SheetContent>
+    </Sheet>
   )
 }
 
