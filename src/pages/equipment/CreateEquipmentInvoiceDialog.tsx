@@ -112,6 +112,7 @@ export function CreateEquipmentInvoiceDialog({
   const [gstType, setGstType]         = useState<GstType>('INTRA_STATE')
   const [retentionPct, setRetentionPct] = useState(String(woRetention ?? 0))
   const [tdsPct, setTdsPct]           = useState(String(woTds ?? 0))
+  const [roundOff, setRoundOff]       = useState('0')
   const [notes, setNotes]             = useState('')
   const [items, setItems]             = useState<LineItem[]>([])
   const [calculating, setCalculating] = useState(false)
@@ -238,7 +239,7 @@ export function CreateEquipmentInvoiceDialog({
   const subtotal = items.reduce((sum, i) => sum + (parseFloat(i.quantity) || 0) * (parseFloat(i.rate) || 0), 0)
   const tax         = parseFloat(taxPercent) || 0
   const taxAmount   = subtotal * tax / 100
-  const total       = subtotal + taxAmount
+  const total       = subtotal + taxAmount + (parseFloat(roundOff) || 0)
   const halfTax     = taxAmount / 2
   const retentionAmt = total * (parseFloat(retentionPct) || 0) / 100
   const tdsAmt       = total * (parseFloat(tdsPct) || 0) / 100
@@ -256,6 +257,7 @@ export function CreateEquipmentInvoiceDialog({
       gstType,
       retentionPercent: parseFloat(retentionPct) || null,
       tdsPercent:       parseFloat(tdsPct)       || null,
+      roundOff:         parseFloat(roundOff)     || 0,
       notes: notes || null,
       items: items.map((i, idx) => ({
         itemType: i.itemType,
@@ -547,6 +549,11 @@ export function CreateEquipmentInvoiceDialog({
                     <span>IGST ({tax}%)</span><span>₹{fmt(taxAmount)}</span>
                   </div>
                 )}
+                <div className="flex justify-between items-center gap-3">
+                  <span className="text-gray-600 whitespace-nowrap">Round Off (+/-)</span>
+                  <Input className="h-7 w-24 text-sm text-right" type="number" step="any"
+                    value={roundOff} onChange={e => setRoundOff(e.target.value)} placeholder="0.00" />
+                </div>
                 <div className="flex justify-between font-semibold text-gray-900 border-t border-gray-200 pt-2">
                   <span>Invoice Total</span><span>₹{fmt(total)}</span>
                 </div>

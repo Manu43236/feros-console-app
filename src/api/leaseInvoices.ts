@@ -51,6 +51,7 @@ export const leaseInvoicesApi = {
     cgstPercentage?: number
     sgstPercentage?: number
     igstPercentage?: number
+    roundOff?: number
     notes?: string
     items: {
       leaseVehicleAssignmentId?: number
@@ -72,6 +73,7 @@ export const leaseInvoicesApi = {
     cgstPercentage?: number
     sgstPercentage?: number
     igstPercentage?: number
+    roundOff?: number
     notes?: string
     items: {
       leaseVehicleAssignmentId?: number

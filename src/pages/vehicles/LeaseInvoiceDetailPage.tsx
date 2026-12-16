@@ -231,6 +231,12 @@ export function LeaseInvoiceDetailPage() {
                   <td className="py-1 px-4 text-right text-gray-600">{fmt(Number(invoice.igstAmount ?? 0))}</td>
                 </tr>
               )}
+              {Number(invoice.roundOff ?? 0) !== 0 && (
+                <tr>
+                  <td colSpan={4} className="py-1 px-4 text-sm text-gray-500 text-right">Round Off</td>
+                  <td className="py-1 px-4 text-right text-gray-600">{Number(invoice.roundOff) >= 0 ? '+' : '−'}{fmt(Math.abs(Number(invoice.roundOff)))}</td>
+                </tr>
+              )}
               <tr className="border-t border-gray-200">
                 <td colSpan={4} className="py-2.5 px-4 text-sm font-bold text-gray-900 text-right">Total</td>
                 <td className="py-2.5 px-4 text-right font-bold text-gray-900 text-base">{fmt(total)}</td>

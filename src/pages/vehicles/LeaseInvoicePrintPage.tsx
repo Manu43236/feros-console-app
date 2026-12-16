@@ -253,6 +253,12 @@ export function LeaseInvoicePrintPage() {
                           <td style={{ border: B, padding: '4px 8px', textAlign: 'right' }}>₹{fmt(igstAmt)}</td>
                         </tr>
                       )}
+                      {Number(inv.roundOff ?? 0) !== 0 && (
+                        <tr>
+                          <td style={{ border: B, padding: '4px 8px' }}>Round Off</td>
+                          <td style={{ border: B, padding: '4px 8px', textAlign: 'right' }}>{Number(inv.roundOff) >= 0 ? '+' : '−'}₹{fmt(Math.abs(Number(inv.roundOff)))}</td>
+                        </tr>
+                      )}
                       <tr>
                         <td style={{ border: B, padding: '4px 8px', fontWeight: 700 }}>Total</td>
                         <td style={{ border: B, padding: '4px 8px', textAlign: 'right', fontWeight: 700 }}>₹{fmt(total)}</td>

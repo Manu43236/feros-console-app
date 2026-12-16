@@ -197,6 +197,7 @@ export interface LeaseInvoice {
   sgstAmount: number
   igstAmount: number
   taxAmount: number
+  roundOff?: number
   totalAmount: number
   notes?: string
   items: LeaseInvoiceItem[]
@@ -585,6 +586,7 @@ export interface EquipmentInvoice {
   subtotal: number
   taxPercent: number
   taxAmount: number
+  roundOff?: number
   totalAmount: number
   gstType?: GstType
   retentionPercent?: number
@@ -857,6 +859,7 @@ export interface Lr {
   lrDate: string; vehicleCapacity: number; allocatedWeight: number
   loadedWeight?: number; deliveredWeight?: number
   overloadWeight?: number; weightVariance?: number; isOverloaded?: boolean
+  freightAmount?: number; chargesAmount?: number; checkpostFineAmount?: number; billableAmount?: number
   loadedAt?: string; deliveredAt?: string
   ewayBillNumber?: string; ewayBillDate?: string; ewayBillValidUpto?: string
   lrStatus: LrStatus; remarks?: string
@@ -905,7 +908,7 @@ export interface Invoice {
   subtotal: number
   cgstPercentage: number; sgstPercentage: number; igstPercentage: number
   cgstAmount: number; sgstAmount: number; igstAmount: number
-  taxAmount: number; totalAmount: number
+  taxAmount: number; roundOff?: number; totalAmount: number
   advanceAdjusted: number; creditNoteAdjusted: number
   amountPaid: number; balanceDue: number
   invoiceStatus: InvoiceStatus; remarks?: string

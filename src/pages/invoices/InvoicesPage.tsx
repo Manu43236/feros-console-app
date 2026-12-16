@@ -26,7 +26,7 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { SearchableSelect } from '@/components/ui/searchable-select'
-import type { InvoiceStatus } from '@/types'
+import type { InvoiceStatus, Lr } from '@/types'
 import { cn } from '@/lib/utils'
 
 // ── Status config ─────────────────────────────────────────────────────────
@@ -57,11 +57,113 @@ export function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {
 // ── Create Invoice Dialog ─────────────────────────────────────────────────
 const TAX_SLABS = [0, 5, 12, 18, 28] as const
 
+const inr = (n: number) =>
+  `₹${(Number.isFinite(n) ? n : 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+// Live invoice preview rendered from the form state — mirrors the saved invoice print layout.
+// Figures are a preview estimate; the server recomputes freight at save time.
+function InvoicePreview({
+  tenant, clientName, clientState, invoiceDate, dueDate, lrs,
+  isIntraState, taxSlab, subtotal, taxAmount, roundOff, total,
+}: {
+  tenant?: import('@/types').Tenant
+  clientName?: string
+  clientState?: string
+  invoiceDate?: string
+  dueDate?: string
+  lrs: Lr[]
+  isIntraState: boolean
+  taxSlab: number
+  subtotal: number
+  taxAmount: number
+  roundOff: number
+  total: number
+}) {
+  const fmtDate = (d?: string) =>
+    d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+  return (
+    <div className="w-full bg-white rounded-lg shadow-sm border text-[11px] text-gray-800 p-5 self-start">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3 border-b pb-3">
+        <div className="min-w-0">
+          <div className="text-sm font-bold text-feros-navy truncate">{tenant?.companyName ?? 'Your Company'}</div>
+          {tenant?.address && <div className="text-gray-500 leading-tight">{tenant.address}</div>}
+          <div className="text-gray-500 leading-tight">
+            {[tenant?.city, tenant?.state, tenant?.pincode].filter(Boolean).join(', ')}
+          </div>
+          {tenant?.gstin && <div className="text-gray-500">GSTIN: {tenant.gstin}</div>}
+        </div>
+        <div className="text-right shrink-0">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-600">Preview</div>
+          <div className="text-xs font-bold text-gray-700">TAX INVOICE</div>
+        </div>
+      </div>
+
+      {/* Meta */}
+      <div className="grid grid-cols-2 gap-3 py-3 border-b">
+        <div>
+          <div className="text-[10px] uppercase tracking-wide text-gray-400">Bill To</div>
+          <div className="font-semibold">{clientName ?? '—'}</div>
+          {clientState && <div className="text-gray-500">{clientState}</div>}
+        </div>
+        <div className="text-right space-y-0.5">
+          <div><span className="text-gray-400">Invoice Date: </span>{fmtDate(invoiceDate)}</div>
+          <div><span className="text-gray-400">Due Date: </span>{fmtDate(dueDate)}</div>
+        </div>
+      </div>
+
+      {/* Line items */}
+      <table className="w-full mt-3">
+        <thead>
+          <tr className="text-[10px] uppercase tracking-wide text-gray-400 border-b">
+            <th className="text-left py-1.5 font-medium">LR #</th>
+            <th className="text-left py-1.5 font-medium">Vehicle</th>
+            <th className="text-left py-1.5 font-medium">Route</th>
+            <th className="text-right py-1.5 font-medium">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lrs.length === 0 ? (
+            <tr><td colSpan={4} className="py-6 text-center text-gray-400">Select LRs to build the invoice…</td></tr>
+          ) : lrs.map(lr => (
+            <tr key={lr.id} className="border-b last:border-0">
+              <td className="py-1.5 font-medium text-feros-navy">{lr.lrNumber}</td>
+              <td className="py-1.5 text-gray-600">{lr.vehicleRegistrationNumber ?? '—'}</td>
+              <td className="py-1.5 text-gray-500">{[lr.fromCity, lr.toCity].filter(Boolean).join(' → ') || '—'}</td>
+              <td className="py-1.5 text-right tabular-nums">{inr(lr.billableAmount ?? 0)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {/* Totals */}
+      <div className="mt-3 ml-auto w-full max-w-[220px] space-y-1">
+        <div className="flex justify-between"><span className="text-gray-500">Subtotal</span><span className="tabular-nums">{inr(subtotal)}</span></div>
+        {taxSlab > 0 && (isIntraState ? (
+          <>
+            <div className="flex justify-between"><span className="text-gray-500">CGST ({taxSlab / 2}%)</span><span className="tabular-nums">{inr(taxAmount / 2)}</span></div>
+            <div className="flex justify-between"><span className="text-gray-500">SGST ({taxSlab / 2}%)</span><span className="tabular-nums">{inr(taxAmount / 2)}</span></div>
+          </>
+        ) : (
+          <div className="flex justify-between"><span className="text-gray-500">IGST ({taxSlab}%)</span><span className="tabular-nums">{inr(taxAmount)}</span></div>
+        ))}
+        {roundOff !== 0 && (
+          <div className="flex justify-between"><span className="text-gray-500">Round Off</span><span className="tabular-nums">{roundOff > 0 ? '+' : ''}{inr(roundOff)}</span></div>
+        )}
+        <div className="flex justify-between pt-1.5 border-t text-sm font-bold text-feros-navy">
+          <span>Grand Total</span><span className="tabular-nums">{inr(total)}</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 const createSchema = z.object({
   clientId:    z.coerce.number().min(1, 'Select a client'),
   invoiceDate: z.string().optional(),
   dueDate:     z.string().optional(),
   taxSlab:     z.coerce.number().min(0).max(28),
+  roundOff:    z.coerce.number().optional(),
   remarks:     z.string().optional(),
 })
 type CreateForm = z.infer<typeof createSchema>
@@ -80,11 +182,12 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
 
   const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<CreateForm>({
     resolver: zodResolver(createSchema) as Resolver<CreateForm>,
-    defaultValues: { invoiceDate: new Date().toISOString().split('T')[0], taxSlab: 18 },
+    defaultValues: { invoiceDate: new Date().toISOString().split('T')[0], taxSlab: 18, roundOff: 0 },
   })
 
   const watchedClientId = watch('clientId')
   const taxSlab = Number(watch('taxSlab') ?? 0)
+  const roundOff = Number(watch('roundOff') ?? 0) || 0
   const clientId = Number(watchedClientId)
 
   // Fetch delivered LRs for the SELECTED client only — a blanket fetch is capped at 1000 newest
@@ -119,6 +222,13 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
     return acc
   }, {})
   const orderGroups = Object.entries(lrsByOrder).map(([id, val]) => ({ orderId: Number(id), ...val }))
+
+  // Live preview totals — summed client-side from each LR's billableAmount (same basis the
+  // server uses). The server recomputes freight at save time, so this is a preview estimate.
+  const selectedLrs    = eligibleLrs.filter(lr => selectedLrIds.has(lr.id))
+  const previewSubtotal = selectedLrs.reduce((s, lr) => s + (lr.billableAmount ?? 0), 0)
+  const previewTaxAmt   = previewSubtotal * taxSlab / 100
+  const previewTotal    = previewSubtotal + previewTaxAmt + roundOff
 
   function toggleLr(id: number) {
     setSelectedLrIds(prev => {
@@ -158,6 +268,7 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
         invoiceDate: data.invoiceDate || undefined,
         dueDate:     data.dueDate || undefined,
         remarks:     data.remarks || undefined,
+        roundOff:    Number(data.roundOff) || 0,
         ...taxPayload,
       })
     },
@@ -178,17 +289,37 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Sheet open onOpenChange={v => !v && onClose()}>
-      <SheetContent className="w-full sm:max-w-2xl">
-        <SheetHeader>
+      <SheetContent className="w-full sm:max-w-5xl p-0 flex flex-col">
+        <SheetHeader className="px-6 pt-6">
           <SheetTitle className="text-lg font-semibold">Create Invoice</SheetTitle>
         </SheetHeader>
 
-        <form
-          onSubmit={handleSubmit(d => {
-            if (selectedLrIds.size === 0) { toast.error('Select at least one LR'); return }
-            mutation.mutate(d)
-          })}
-          className="flex-1 overflow-y-auto px-6 py-5 space-y-4"
+        <div className="flex-1 flex min-h-0 overflow-hidden">
+          {/* ── Live invoice preview (left) ── */}
+          <aside className="hidden lg:flex lg:w-1/2 border-r bg-gray-100/70 overflow-y-auto p-6">
+            <InvoicePreview
+              tenant={tenantRes?.data}
+              clientName={selectedClient?.clientName}
+              clientState={clientState}
+              invoiceDate={watch('invoiceDate')}
+              dueDate={watch('dueDate')}
+              lrs={selectedLrs}
+              isIntraState={isIntraState}
+              taxSlab={taxSlab}
+              subtotal={previewSubtotal}
+              taxAmount={previewTaxAmt}
+              roundOff={roundOff}
+              total={previewTotal}
+            />
+          </aside>
+
+          {/* ── Form (right) ── */}
+          <form
+            onSubmit={handleSubmit(d => {
+              if (selectedLrIds.size === 0) { toast.error('Select at least one LR'); return }
+              mutation.mutate(d)
+            })}
+            className="flex-1 lg:w-1/2 overflow-y-auto px-6 py-5 space-y-4"
         >
           {/* ── Client ── */}
           <div className="space-y-1.5">
@@ -430,6 +561,32 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
             )}
           </div>
 
+          {/* ── Round Off & Totals ── */}
+          <div className="bg-gray-50 rounded-lg p-3 space-y-2.5 border-t">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-gray-500">Subtotal</span>
+              <span className="font-medium tabular-nums">{inr(previewSubtotal)}</span>
+            </div>
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-gray-500">GST ({taxSlab}%)</span>
+              <span className="font-medium tabular-nums">{inr(previewTaxAmt)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <Label className="text-sm text-gray-600 whitespace-nowrap">Round Off (+/-)</Label>
+              <Input
+                type="number"
+                step="any"
+                {...register('roundOff')}
+                className="h-8 w-32 text-right bg-white tabular-nums"
+                placeholder="0.00"
+              />
+            </div>
+            <div className="flex items-center justify-between pt-2 border-t text-base font-semibold text-feros-navy">
+              <span>Grand Total</span>
+              <span className="tabular-nums">{inr(previewTotal)}</span>
+            </div>
+          </div>
+
           <div className="flex justify-end gap-3 pt-2 border-t">
             <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
             <Button
@@ -442,7 +599,8 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
                 : `Create Invoice (${selectedLrIds.size} LR${selectedLrIds.size !== 1 ? 's' : ''})`}
             </Button>
           </div>
-        </form>
+          </form>
+        </div>
       </SheetContent>
     </Sheet>
   )

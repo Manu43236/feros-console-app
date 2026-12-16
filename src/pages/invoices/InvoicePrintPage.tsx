@@ -273,7 +273,7 @@ export function InvoiceDocument({ invoice }: { invoice: import('@/types').Invoic
 
                   {/* Round Off */}
                   <tr style={{ fontWeight: 700 }}>
-                    <td colSpan={6} style={cell({ textAlign: 'right' })}>ROUNDOFF({roundOff >= 0 ? '-/+' : '-/+'})</td>
+                    <td colSpan={6} style={cell({ textAlign: 'right' })}>ROUNDOFF({roundOff >= 0 ? '+' : '-'})</td>
                     <td style={cell({ textAlign: 'right' })}>{Math.abs(roundOff) < 0.01 ? '0.00' : fmt(Math.abs(roundOff))}</td>
                   </tr>
 

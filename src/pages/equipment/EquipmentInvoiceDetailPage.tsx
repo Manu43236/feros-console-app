@@ -85,6 +85,7 @@ export function EquipmentInvoiceDocument({ invoice, companyName, logs }: {
   const subtotal   = Number(invoice.subtotal   ?? 0)
   const taxPercent = Number(invoice.taxPercent ?? 0)
   const taxAmount  = Number(invoice.taxAmount  ?? 0)
+  const roundOff   = Number(invoice.roundOff   ?? 0)
   const total      = Number(invoice.totalAmount ?? 0)
 
   const billingLabel = invoice.billingPeriodStart
@@ -193,11 +194,12 @@ export function EquipmentInvoiceDocument({ invoice, companyName, logs }: {
                   {([
                     ['Subtotal',               fmt(subtotal)],
                     [`GST (${taxPercent}%)`,   fmt(taxAmount)],
+                    ...(roundOff !== 0 ? [['Round Off', `${roundOff >= 0 ? '+' : '−'}${fmt(Math.abs(roundOff))}`] as [string, string]] : []),
                     ['Total',                  fmt(total)],
-                  ] as [string, string][]).map(([label, value], i) => (
+                  ] as [string, string][]).map(([label, value]) => (
                     <tr key={label}>
-                      <td style={{ border: B, padding: '4px 8px', fontWeight: i === 2 ? 700 : 400 }}>{label}</td>
-                      <td style={{ border: B, padding: '4px 8px', textAlign: 'right', fontWeight: i === 2 ? 700 : 400 }}>
+                      <td style={{ border: B, padding: '4px 8px', fontWeight: label === 'Total' ? 700 : 400 }}>{label}</td>
+                      <td style={{ border: B, padding: '4px 8px', textAlign: 'right', fontWeight: label === 'Total' ? 700 : 400 }}>
                         ₹{value}
                       </td>
                     </tr>
@@ -404,6 +406,7 @@ export function EquipmentInvoiceDetailPage() {
   const nextStatuses = NEXT_STATUS[invoice.status] ?? []
   const subtotal  = Number(invoice.subtotal  ?? 0)
   const taxAmount = Number(invoice.taxAmount ?? 0)
+  const roundOff  = Number(invoice.roundOff  ?? 0)
   const total     = Number(invoice.totalAmount ?? 0)
   const balanceOutstanding = total - totalPaid
 
@@ -554,6 +557,12 @@ export function EquipmentInvoiceDetailPage() {
                     GST ({invoice.taxPercent ?? 0}%)
                   </td>
                   <td className="py-1 px-4 text-right text-gray-600">{fmt(taxAmount)}</td>
+                </tr>
+              )}
+              {roundOff !== 0 && (
+                <tr>
+                  <td colSpan={5} className="py-1 px-4 text-sm text-gray-500 text-right">Round Off</td>
+                  <td className="py-1 px-4 text-right text-gray-600">{roundOff >= 0 ? '+' : '−'}{fmt(Math.abs(roundOff))}</td>
                 </tr>
               )}
               <tr className="border-t border-gray-200">

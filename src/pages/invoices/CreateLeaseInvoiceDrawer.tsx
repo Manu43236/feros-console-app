@@ -53,6 +53,7 @@ export function CreateLeaseInvoiceDrawer({ open, onClose }: Props) {
   const [invoiceDate, setInvoiceDate] = useState(today)
   const [dueDate, setDueDate]         = useState('')
   const [gstSlab, setGstSlab]         = useState(18)
+  const [roundOff, setRoundOff]       = useState(0)
   const [notes, setNotes]             = useState('')
   const [items, setItems]             = useState<LineItem[]>([])
   const [checked, setChecked]         = useState<Set<number>>(new Set()) // keyed by assignmentId
@@ -163,7 +164,7 @@ export function CreateLeaseInvoiceDrawer({ open, onClose }: Props) {
   const cgstAmt = subtotal * cgstPct / 100
   const sgstAmt = subtotal * sgstPct / 100
   const igstAmt = subtotal * igstPct / 100
-  const total   = subtotal + cgstAmt + sgstAmt + igstAmt
+  const total   = subtotal + cgstAmt + sgstAmt + igstAmt + (Number(roundOff) || 0)
 
   const mutation = useMutation({
     mutationFn: () => leaseInvoicesApi.createForClient({
@@ -175,6 +176,7 @@ export function CreateLeaseInvoiceDrawer({ open, onClose }: Props) {
       cgstPercentage: cgstPct || undefined,
       sgstPercentage: sgstPct || undefined,
       igstPercentage: igstPct || undefined,
+      roundOff: Number(roundOff) || 0,
       notes: notes || undefined,
       items: selectedItems.map((item, idx) => ({
         leaseVehicleAssignmentId: item.assignmentId,
@@ -378,6 +380,17 @@ export function CreateLeaseInvoiceDrawer({ open, onClose }: Props) {
                 {!isIntraState && gstSlab > 0 && (
                   <div className="flex justify-between text-gray-600"><span>IGST {igstPct}%</span><span>₹{fmt(igstAmt)}</span></div>
                 )}
+                <div className="flex justify-between items-center gap-3 pt-1">
+                  <span className="text-gray-600 whitespace-nowrap">Round Off (+/-)</span>
+                  <Input
+                    type="number"
+                    step="any"
+                    value={roundOff}
+                    onChange={e => setRoundOff(e.target.value === '' ? 0 : Number(e.target.value))}
+                    className="h-7 w-28 text-right bg-white tabular-nums"
+                    placeholder="0.00"
+                  />
+                </div>
                 <div className="flex justify-between font-bold text-gray-900 border-t border-gray-200 pt-1 mt-1">
                   <span>Total</span><span>₹{fmt(total)}</span>
                 </div>
