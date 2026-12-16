@@ -16,6 +16,7 @@ import type { SmServiceItem } from '@/types'
 import { useAuthStore } from '@/store/authStore'
 import { EquipmentServiceManagerPage } from '@/pages/equipment/EquipmentServiceManagerPage'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -56,10 +57,10 @@ function ReportBreakdownDialog({ open, onClose, onSuccess }: { open: boolean; on
   })
 
   return (
-    <Dialog open={open} onOpenChange={v => !v && onClose()}>
-      <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>Report Breakdown</DialogTitle></DialogHeader>
-        <div className="space-y-4">
+    <Sheet open={open} onOpenChange={v => !v && onClose()}>
+      <SheetContent className="max-w-md">
+        <SheetHeader><SheetTitle>Report Breakdown</SheetTitle></SheetHeader>
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
           <div>
             <Label className="mb-1.5 block">Vehicle *</Label>
             <SearchableSelect
@@ -108,7 +109,7 @@ function ReportBreakdownDialog({ open, onClose, onSuccess }: { open: boolean; on
             </div>
           </div>
         </div>
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="border-t px-6 py-4 flex justify-end gap-2 shrink-0">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button
             disabled={!vehicleId || !reason.trim() || mutation.isPending}
@@ -117,8 +118,8 @@ function ReportBreakdownDialog({ open, onClose, onSuccess }: { open: boolean; on
             {mutation.isPending ? 'Reporting…' : 'Report Breakdown'}
           </Button>
         </div>
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   )
 }
 
