@@ -10,7 +10,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { equipmentInvoicesApi } from '@/api/equipmentInvoices'
 import { clientsApi } from '@/api/clients'
-import type { EquipmentBillingType, EquipmentInvoiceCalcResult, EquipmentInvoicePrefill, GstType, WorkOrderType } from '@/types'
+import type { EquipmentBillingType, EquipmentInvoice, EquipmentInvoiceCalcResult, EquipmentInvoicePrefill, GstType, WorkOrderType } from '@/types'
 import { cn } from '@/lib/utils'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -92,12 +92,14 @@ interface Props {
   tdsPercent?: number
   workOrderType?: WorkOrderType
   agreedJobAmount?: number
+  editInvoice?: EquipmentInvoice   // present = full add-style edit (DRAFT only)
 }
 
 export function CreateEquipmentInvoiceDialog({
   open, onClose, woId, defaultClientId, defaultClientName, retentionPercent: woRetention, tdsPercent: woTds,
-  workOrderType, agreedJobAmount,
+  workOrderType, agreedJobAmount, editInvoice,
 }: Props) {
+  const isEdit = !!editInvoice
   const isJobWo = workOrderType === 'JOB'
   const clientMode = !woId // central Invoice module: pick a client, prefill billable lines across WOs
   const qc = useQueryClient()
@@ -128,6 +130,32 @@ export function CreateEquipmentInvoiceDialog({
     .filter(c => c.isActive).map(c => ({ value: String(c.id), label: c.clientName }))
 
   useEffect(() => {
+    if (!open) return
+    // Edit mode: prefill everything from the invoice's stored lines (no re-calculate).
+    if (editInvoice) {
+      setClientId(editInvoice.clientId)
+      setInvoiceDate(editInvoice.invoiceDate?.slice(0, 10) ?? today)
+      setDueDate(editInvoice.dueDate?.slice(0, 10) ?? '')
+      setFrom(editInvoice.billingPeriodStart?.slice(0, 10) ?? '')
+      setTo(editInvoice.billingPeriodEnd?.slice(0, 10) ?? '')
+      setTaxPercent(String(editInvoice.taxPercent ?? 0))
+      setGstType(editInvoice.gstType ?? 'INTRA_STATE')
+      setRetentionPct(String(editInvoice.retentionPercent ?? 0))
+      setTdsPct(String(editInvoice.tdsPercent ?? 0))
+      setRoundOff(String(editInvoice.roundOff ?? 0))
+      setNotes(editInvoice.notes ?? '')
+      setOverriddenKeys(new Set())
+      setItems((editInvoice.items ?? []).map(it => ({
+        _key: nextKey(),
+        itemType: it.itemType === 'CHARGE' ? 'CHARGE' : 'MACHINE',
+        description: it.description,
+        machineAssignmentId: it.machineAssignmentId,
+        billingType: it.billingType ?? 'HOURLY',
+        quantity: String(it.quantity),
+        rate: String(it.rate),
+      })))
+      return
+    }
     if (open) {
       setClientId(defaultClientId)
       setInvoiceDate(today)
@@ -136,7 +164,7 @@ export function CreateEquipmentInvoiceDialog({
       setGstType('INTRA_STATE')
       setRetentionPct(String(woRetention ?? 0))
       setTdsPct(String(woTds ?? 0))
-      setNotes(''); setOverriddenKeys(new Set())
+      setRoundOff('0'); setNotes(''); setOverriddenKeys(new Set())
       // JOB WO: prefill with agreed amount directly
       if (isJobWo && agreedJobAmount) {
         setItems([{
@@ -247,37 +275,41 @@ export function CreateEquipmentInvoiceDialog({
 
   // ── Save ─────────────────────────────────────────────────────────────────────
   const saveMutation = useMutation({
-    mutationFn: () => equipmentInvoicesApi.createForClient({
-      clientId,
-      invoiceDate,
-      dueDate:            dueDate || null,
-      billingPeriodStart: from    || null,
-      billingPeriodEnd:   to      || null,
-      taxPercent: parseFloat(taxPercent) || 0,
-      gstType,
-      retentionPercent: parseFloat(retentionPct) || null,
-      tdsPercent:       parseFloat(tdsPct)       || null,
-      roundOff:         parseFloat(roundOff)     || 0,
-      notes: notes || null,
-      items: items.map((i, idx) => ({
-        itemType: i.itemType,
-        description: i.description,
-        machineAssignmentId: i.machineAssignmentId ?? null,
-        billingType: i.itemType === 'MACHINE' ? i.billingType : null,
-        quantity: parseFloat(i.quantity) || 0,
-        rate:     parseFloat(i.rate)     || 0,
-        sortOrder: idx,
-      })),
-    }),
+    mutationFn: () => {
+      const payload = {
+        clientId,
+        invoiceDate,
+        dueDate:            dueDate || null,
+        billingPeriodStart: from    || null,
+        billingPeriodEnd:   to      || null,
+        taxPercent: parseFloat(taxPercent) || 0,
+        gstType,
+        retentionPercent: parseFloat(retentionPct) || null,
+        tdsPercent:       parseFloat(tdsPct)       || null,
+        roundOff:         parseFloat(roundOff)     || 0,
+        notes: notes || null,
+        items: items.map((i, idx) => ({
+          itemType: i.itemType,
+          description: i.description,
+          machineAssignmentId: i.machineAssignmentId ?? null,
+          billingType: i.itemType === 'MACHINE' ? i.billingType : null,
+          quantity: parseFloat(i.quantity) || 0,
+          rate:     parseFloat(i.rate)     || 0,
+          sortOrder: idx,
+        })),
+      }
+      return isEdit ? equipmentInvoicesApi.update(editInvoice!.id, payload) : equipmentInvoicesApi.createForClient(payload)
+    },
     onSuccess: () => {
-      toast.success('Invoice created')
+      toast.success(isEdit ? 'Invoice updated' : 'Invoice created')
       qc.invalidateQueries({ queryKey: ['equip-invoices-all'] })
       qc.invalidateQueries({ queryKey: ['equip-invoices-by-wo'] })
+      qc.invalidateQueries({ queryKey: ['equip-invoice', editInvoice?.id] })
       onClose()
     },
     onError: (e: unknown) => {
       const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
-      toast.error(msg ?? 'Failed to create invoice')
+      toast.error(msg ?? (isEdit ? 'Failed to update invoice' : 'Failed to create invoice'))
     },
   })
 
@@ -287,14 +319,16 @@ export function CreateEquipmentInvoiceDialog({
     <Sheet open={open} onOpenChange={v => !v && onClose()}>
       <SheetContent className="w-full sm:max-w-3xl">
         <SheetHeader>
-          <SheetTitle>{clientMode ? 'New Equipment Invoice' : 'Create Equipment Invoice'}</SheetTitle>
+          <SheetTitle>{isEdit ? `Edit Equipment Invoice ${editInvoice!.invoiceNumber}` : clientMode ? 'New Equipment Invoice' : 'Create Equipment Invoice'}</SheetTitle>
         </SheetHeader>
 
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
           {/* ── Client ── */}
           <div className="space-y-1.5">
-            <Label>Client{clientMode ? ' *' : ''}</Label>
-            {clientMode ? (
+            <Label>Client{clientMode && !isEdit ? ' *' : ''}</Label>
+            {isEdit ? (
+              <p className="text-sm font-medium text-gray-800 py-1">{editInvoice!.clientName}</p>
+            ) : clientMode ? (
               <SearchableSelect
                 value={clientId ? String(clientId) : ''}
                 onValueChange={v => { setClientId(v ? Number(v) : undefined); setItems([]) }}
@@ -327,7 +361,7 @@ export function CreateEquipmentInvoiceDialog({
           </div>
 
           {/* ── Load billable lines across WOs (client-first mode) ── */}
-          {clientMode && (
+          {clientMode && !isEdit && (
             <div className="flex items-center gap-3 p-3 bg-emerald-50 border border-emerald-200 rounded-lg">
               <Sparkles size={16} className="text-emerald-600 shrink-0" />
               <p className="text-sm text-emerald-700 flex-1">
@@ -579,7 +613,7 @@ export function CreateEquipmentInvoiceDialog({
                 <Button disabled={!canSave || saveMutation.isPending}
                   onClick={() => saveMutation.mutate()}
                   className="bg-feros-equip-sidebar hover:bg-feros-equip-sidebar/90 text-white">
-                  {saveMutation.isPending ? 'Saving…' : 'Save as Draft'}
+                  {saveMutation.isPending ? 'Saving…' : isEdit ? 'Save Changes' : 'Save as Draft'}
                 </Button>
               </div>
             </div>

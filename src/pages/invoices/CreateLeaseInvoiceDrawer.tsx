@@ -10,7 +10,7 @@ import { SearchableSelect } from '@/components/ui/searchable-select'
 import { leaseInvoicesApi } from '@/api/leaseInvoices'
 import { clientsApi } from '@/api/clients'
 import { tenantsApi } from '@/api/superadmin'
-import type { LeaseInvoicePrefill } from '@/types'
+import type { LeaseInvoicePrefill, LeaseInvoice } from '@/types'
 import { cn } from '@/lib/utils'
 
 const GST_SLABS = [0, 9, 12, 18, 36]
@@ -36,6 +36,100 @@ interface LineItem {
 interface Props {
   open: boolean
   onClose: () => void
+  editInvoice?: LeaseInvoice   // present = full add-style edit (DRAFT only)
+}
+
+// Live lease-invoice preview — mirrors the saved lease invoice print layout.
+// Figures are computed from the form state (preview estimate).
+function LeaseInvoicePreview({
+  tenant, clientName, clientState, invoiceDate, dueDate, from, to, items,
+  isIntraState, cgstPct, sgstPct, igstPct, subtotal, cgstAmt, sgstAmt, igstAmt, roundOff, total,
+}: {
+  tenant?: import('@/types').Tenant
+  clientName?: string
+  clientState?: string
+  invoiceDate?: string
+  dueDate?: string
+  from?: string
+  to?: string
+  items: LineItem[]
+  isIntraState: boolean
+  cgstPct: number; sgstPct: number; igstPct: number
+  subtotal: number; cgstAmt: number; sgstAmt: number; igstAmt: number
+  roundOff: number; total: number
+}) {
+  const fmtDate = (d?: string) =>
+    d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+  return (
+    <div className="w-full bg-white rounded-lg shadow-sm border text-[11px] text-gray-800 p-5 self-start">
+      <div className="flex items-start justify-between gap-3 border-b pb-3">
+        <div className="min-w-0">
+          <div className="text-sm font-bold text-feros-navy truncate">{tenant?.companyName ?? 'Your Company'}</div>
+          {tenant?.address && <div className="text-gray-500 leading-tight">{tenant.address}</div>}
+          <div className="text-gray-500 leading-tight">{[tenant?.city, tenant?.state, tenant?.pincode].filter(Boolean).join(', ')}</div>
+          {tenant?.gstin && <div className="text-gray-500">GSTIN: {tenant.gstin}</div>}
+        </div>
+        <div className="text-right shrink-0">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-600">Preview</div>
+          <div className="text-xs font-bold text-gray-700">LEASE INVOICE</div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 py-3 border-b">
+        <div>
+          <div className="text-[10px] uppercase tracking-wide text-gray-400">Bill To</div>
+          <div className="font-semibold">{clientName ?? '—'}</div>
+          {clientState && <div className="text-gray-500">{clientState}</div>}
+        </div>
+        <div className="text-right space-y-0.5">
+          <div><span className="text-gray-400">Invoice Date: </span>{fmtDate(invoiceDate)}</div>
+          <div><span className="text-gray-400">Due Date: </span>{fmtDate(dueDate)}</div>
+          {(from || to) && <div><span className="text-gray-400">Period: </span>{fmtDate(from)} – {fmtDate(to)}</div>}
+        </div>
+      </div>
+
+      <table className="w-full mt-3">
+        <thead>
+          <tr className="text-[10px] uppercase tracking-wide text-gray-400 border-b">
+            <th className="text-left py-1.5 font-medium">Vehicle</th>
+            <th className="text-right py-1.5 font-medium">Days</th>
+            <th className="text-right py-1.5 font-medium">Rate</th>
+            <th className="text-right py-1.5 font-medium">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.length === 0 ? (
+            <tr><td colSpan={4} className="py-6 text-center text-gray-400">Select vehicles to build the invoice…</td></tr>
+          ) : items.map(it => (
+            <tr key={it.assignmentId ?? it.registrationNumber} className="border-b last:border-0">
+              <td className="py-1.5 font-medium text-feros-navy">{it.registrationNumber}</td>
+              <td className="py-1.5 text-right text-gray-600">{it.days}</td>
+              <td className="py-1.5 text-right text-gray-600 tabular-nums">₹{fmt(it.rate)}</td>
+              <td className="py-1.5 text-right tabular-nums">₹{fmt(it.amount)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <div className="mt-3 ml-auto w-full max-w-[220px] space-y-1">
+        <div className="flex justify-between"><span className="text-gray-500">Subtotal</span><span className="tabular-nums">₹{fmt(subtotal)}</span></div>
+        {isIntraState ? (cgstPct > 0 || sgstPct > 0) && (
+          <>
+            <div className="flex justify-between"><span className="text-gray-500">CGST ({cgstPct}%)</span><span className="tabular-nums">₹{fmt(cgstAmt)}</span></div>
+            <div className="flex justify-between"><span className="text-gray-500">SGST ({sgstPct}%)</span><span className="tabular-nums">₹{fmt(sgstAmt)}</span></div>
+          </>
+        ) : igstPct > 0 && (
+          <div className="flex justify-between"><span className="text-gray-500">IGST ({igstPct}%)</span><span className="tabular-nums">₹{fmt(igstAmt)}</span></div>
+        )}
+        {roundOff !== 0 && (
+          <div className="flex justify-between"><span className="text-gray-500">Round Off</span><span className="tabular-nums">{roundOff > 0 ? '+' : ''}₹{fmt(roundOff)}</span></div>
+        )}
+        <div className="flex justify-between pt-1.5 border-t text-sm font-bold text-feros-navy">
+          <span>Grand Total</span><span className="tabular-nums">₹{fmt(total)}</span>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 /**
@@ -43,9 +137,10 @@ interface Props {
  * Grouped by lease (Orders-style). A lease-vehicle already billed for the period shows a
  * green "Invoiced" lock and can't be selected again (frees up once that invoice is cancelled).
  */
-export function CreateLeaseInvoiceDrawer({ open, onClose }: Props) {
+export function CreateLeaseInvoiceDrawer({ open, onClose, editInvoice }: Props) {
   const qc = useQueryClient()
   const today = new Date().toISOString().slice(0, 10)
+  const isEdit = !!editInvoice
 
   const [clientId, setClientId]       = useState<number | undefined>(undefined)
   const [from, setFrom]               = useState('')
@@ -82,9 +177,37 @@ export function CreateLeaseInvoiceDrawer({ open, onClose }: Props) {
   useEffect(() => {
     if (!open) {
       setClientId(undefined); setFrom(''); setTo(today); setInvoiceDate(today); setDueDate('')
-      setGstSlab(18); setNotes(''); setItems([]); setChecked(new Set()); setExpanded(new Set()); setSubTab('available'); setPrefillLoaded(false)
+      setGstSlab(18); setRoundOff(0); setNotes(''); setItems([]); setChecked(new Set()); setExpanded(new Set()); setSubTab('available'); setPrefillLoaded(false)
+      return
     }
-  }, [open])
+    // Edit mode: prefill everything from the invoice's stored lines (no re-fetch).
+    if (editInvoice) {
+      setClientId(editInvoice.clientId)
+      setFrom(editInvoice.billingPeriodStart?.slice(0, 10) ?? '')
+      setTo(editInvoice.billingPeriodEnd?.slice(0, 10) ?? today)
+      setInvoiceDate(editInvoice.invoiceDate?.slice(0, 10) ?? today)
+      setDueDate(editInvoice.dueDate?.slice(0, 10) ?? '')
+      setGstSlab(Number(editInvoice.igstPercentage) > 0
+        ? Number(editInvoice.igstPercentage)
+        : Number(editInvoice.cgstPercentage ?? 0) + Number(editInvoice.sgstPercentage ?? 0))
+      setRoundOff(Number(editInvoice.roundOff ?? 0))
+      setNotes(editInvoice.notes ?? '')
+      const mapped: LineItem[] = (editInvoice.items ?? []).map(it => ({
+        assignmentId: it.leaseVehicleAssignmentId,
+        registrationNumber: it.registrationNumber ?? '',
+        description: it.description ?? '',
+        days: Number(it.days ?? 0),
+        rate: Number(it.rate ?? 0),
+        amount: Number(it.amount ?? 0),
+        alreadyInvoiced: false,
+      }))
+      setItems(mapped)
+      setChecked(new Set(mapped.map(m => m.assignmentId).filter((v): v is number => !!v)))
+      setExpanded(new Set())
+      setSubTab('available')
+      setPrefillLoaded(true)
+    }
+  }, [open, editInvoice])
 
   async function loadPrefill() {
     if (!clientId) { toast.error('Select a client first'); return }
@@ -167,76 +290,107 @@ export function CreateLeaseInvoiceDrawer({ open, onClose }: Props) {
   const total   = subtotal + cgstAmt + sgstAmt + igstAmt + (Number(roundOff) || 0)
 
   const mutation = useMutation({
-    mutationFn: () => leaseInvoicesApi.createForClient({
-      clientId: clientId!,
-      invoiceDate,
-      dueDate: dueDate || undefined,
-      billingPeriodStart: from,
-      billingPeriodEnd: to,
-      cgstPercentage: cgstPct || undefined,
-      sgstPercentage: sgstPct || undefined,
-      igstPercentage: igstPct || undefined,
-      roundOff: Number(roundOff) || 0,
-      notes: notes || undefined,
-      items: selectedItems.map((item, idx) => ({
-        leaseVehicleAssignmentId: item.assignmentId,
-        registrationNumber: item.registrationNumber,
-        description: item.description,
-        days: item.days,
-        rate: item.rate,
-        amount: item.amount,
-        sortOrder: idx,
-      })),
-    }),
+    mutationFn: () => {
+      const payload = {
+        clientId: clientId!,
+        invoiceDate,
+        dueDate: dueDate || undefined,
+        billingPeriodStart: from,
+        billingPeriodEnd: to,
+        cgstPercentage: cgstPct || undefined,
+        sgstPercentage: sgstPct || undefined,
+        igstPercentage: igstPct || undefined,
+        roundOff: Number(roundOff) || 0,
+        notes: notes || undefined,
+        items: selectedItems.map((item, idx) => ({
+          leaseVehicleAssignmentId: item.assignmentId,
+          registrationNumber: item.registrationNumber,
+          description: item.description,
+          days: item.days,
+          rate: item.rate,
+          amount: item.amount,
+          sortOrder: idx,
+        })),
+      }
+      return isEdit ? leaseInvoicesApi.update(editInvoice!.id, payload) : leaseInvoicesApi.createForClient(payload)
+    },
     onSuccess: () => {
-      toast.success('Invoice created')
+      toast.success(isEdit ? 'Invoice updated' : 'Invoice created')
       qc.invalidateQueries({ queryKey: ['lease-invoices-all'] })
+      qc.invalidateQueries({ queryKey: ['lease-invoice', editInvoice?.id] })
       onClose()
     },
     onError: (e: unknown) => {
       const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
-      toast.error(msg ?? 'Failed to create invoice')
+      toast.error(msg ?? (isEdit ? 'Failed to update invoice' : 'Failed to create invoice'))
     },
   })
 
   return (
     <Sheet open={open} onOpenChange={v => !v && onClose()}>
-      <SheetContent className="w-full sm:max-w-2xl">
-        <SheetHeader>
-          <SheetTitle>New Lease Invoice</SheetTitle>
+      <SheetContent className="w-full sm:max-w-5xl p-0 flex flex-col">
+        <SheetHeader className="px-6 pt-6">
+          <SheetTitle>{isEdit ? `Edit Lease Invoice ${editInvoice!.invoiceNumber}` : 'New Lease Invoice'}</SheetTitle>
         </SheetHeader>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+        <div className="flex-1 flex min-h-0 overflow-hidden">
+          {/* ── Live invoice preview (left) ── */}
+          <aside className="hidden lg:flex lg:w-1/2 border-r bg-gray-100/70 overflow-y-auto p-6">
+            <LeaseInvoicePreview
+              tenant={tenantRes?.data}
+              clientName={selectedClient?.clientName}
+              clientState={clientState}
+              invoiceDate={invoiceDate}
+              dueDate={dueDate}
+              from={from}
+              to={to}
+              items={selectedItems}
+              isIntraState={isIntraState}
+              cgstPct={cgstPct} sgstPct={sgstPct} igstPct={igstPct}
+              subtotal={subtotal} cgstAmt={cgstAmt} sgstAmt={sgstAmt} igstAmt={igstAmt}
+              roundOff={Number(roundOff) || 0} total={total}
+            />
+          </aside>
+
+          <div className="flex-1 lg:w-1/2 overflow-y-auto px-6 py-5 space-y-5">
           {/* Client */}
           <div>
             <Label>Client *</Label>
-            <SearchableSelect
-              className="mt-1"
-              value={clientId ? String(clientId) : ''}
-              onValueChange={v => { setClientId(v ? Number(v) : undefined); setPrefillLoaded(false); setItems([]) }}
-              options={clientOptions}
-              placeholder="Select client…"
-            />
+            {isEdit ? (
+              <Input value={editInvoice!.clientName} readOnly className="mt-1 bg-gray-100 text-gray-700 cursor-not-allowed" />
+            ) : (
+              <SearchableSelect
+                className="mt-1"
+                value={clientId ? String(clientId) : ''}
+                onValueChange={v => { setClientId(v ? Number(v) : undefined); setPrefillLoaded(false); setItems([]) }}
+                options={clientOptions}
+                placeholder="Select client…"
+              />
+            )}
           </div>
 
           {/* Billing period */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label>Billing Period From *</Label>
-              <Input type="date" value={from} max={today}
-                onChange={e => { setFrom(e.target.value); setPrefillLoaded(false) }} className="mt-1" />
+              <Input type="date" value={from} max={today} readOnly={isEdit} disabled={isEdit}
+                onChange={e => { setFrom(e.target.value); setPrefillLoaded(false) }}
+                className={cn('mt-1', isEdit && 'bg-gray-100 text-gray-700 cursor-not-allowed')} />
             </div>
             <div>
               <Label>Billing Period To *</Label>
-              <Input type="date" value={to} max={today}
-                onChange={e => { setTo(e.target.value); setPrefillLoaded(false) }} className="mt-1" />
+              <Input type="date" value={to} max={today} readOnly={isEdit} disabled={isEdit}
+                onChange={e => { setTo(e.target.value); setPrefillLoaded(false) }}
+                className={cn('mt-1', isEdit && 'bg-gray-100 text-gray-700 cursor-not-allowed')} />
             </div>
           </div>
 
-          <Button variant="outline" size="sm" onClick={loadPrefill}
-            disabled={!clientId || !from || !to} className="gap-1.5 w-full">
-            <Sparkles size={14} /> Load Leases for Period
-          </Button>
+          {!isEdit && (
+            <Button variant="outline" size="sm" onClick={loadPrefill}
+              disabled={!clientId || !from || !to} className="gap-1.5 w-full">
+              <Sparkles size={14} /> Load Leases for Period
+            </Button>
+          )}
 
           {/* Leases → vehicles (grouped, split by invoiced status) */}
           {prefillLoaded && items.length > 0 && (
@@ -424,8 +578,11 @@ export function CreateLeaseInvoiceDrawer({ open, onClose }: Props) {
               disabled={!prefillLoaded || selectedItems.length === 0 || !clientId || !from || !to || !invoiceDate || mutation.isPending}
               onClick={() => mutation.mutate()}
               className="bg-feros-navy hover:bg-feros-navy/90 text-white">
-              {mutation.isPending ? <><Loader2 size={14} className="animate-spin mr-1" />Creating…</> : 'Create Invoice'}
+              {mutation.isPending
+                ? <><Loader2 size={14} className="animate-spin mr-1" />{isEdit ? 'Saving…' : 'Creating…'}</>
+                : isEdit ? 'Save Changes' : 'Create Invoice'}
             </Button>
+          </div>
           </div>
         </div>
       </SheetContent>

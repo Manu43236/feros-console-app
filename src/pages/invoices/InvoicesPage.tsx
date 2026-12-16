@@ -26,7 +26,7 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { SearchableSelect } from '@/components/ui/searchable-select'
-import type { InvoiceStatus, Lr } from '@/types'
+import type { Invoice, InvoiceStatus, Lr } from '@/types'
 import { cn } from '@/lib/utils'
 
 // ── Status config ─────────────────────────────────────────────────────────
@@ -168,11 +168,16 @@ const createSchema = z.object({
 })
 type CreateForm = z.infer<typeof createSchema>
 
-function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
+export function CreateInvoiceDialog({ onClose, editInvoice }: { onClose: () => void; editInvoice?: Invoice }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const [selectedLrIds, setSelectedLrIds] = useState<Set<number>>(new Set())
-  const [expandedOrders, setExpandedOrders] = useState<Set<number>>(new Set())
+  const isEdit = !!editInvoice
+  // LRs already on the invoice being edited — kept selectable even though they read as "invoiced".
+  const editLrIds = new Set(editInvoice?.lrItems?.map(li => li.lrId) ?? [])
+  const [selectedLrIds, setSelectedLrIds] = useState<Set<number>>(() => new Set(editLrIds))
+  const [expandedOrders, setExpandedOrders] = useState<Set<number>>(
+    () => new Set(editInvoice?.lrItems?.map(li => li.orderId) ?? [])
+  )
 
   const { data: clientsRes } = useQuery({ queryKey: ['clients-all'], queryFn: () => clientsApi.getAll({ size: 1000 }) })
   const { data: invoicedIdsRes } = useQuery({ queryKey: ['invoiced-lr-ids'], queryFn: invoicesApi.getInvoicedLrIds })
@@ -182,7 +187,18 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
 
   const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<CreateForm>({
     resolver: zodResolver(createSchema) as Resolver<CreateForm>,
-    defaultValues: { invoiceDate: new Date().toISOString().split('T')[0], taxSlab: 18, roundOff: 0 },
+    defaultValues: editInvoice
+      ? {
+          clientId:    editInvoice.clientId,
+          invoiceDate: editInvoice.invoiceDate?.split('T')[0],
+          dueDate:     editInvoice.dueDate?.split('T')[0] ?? '',
+          taxSlab:     Number(editInvoice.igstPercentage) > 0
+            ? Number(editInvoice.igstPercentage)
+            : Number(editInvoice.cgstPercentage ?? 0) + Number(editInvoice.sgstPercentage ?? 0),
+          roundOff:    editInvoice.roundOff ?? 0,
+          remarks:     editInvoice.remarks ?? '',
+        }
+      : { invoiceDate: new Date().toISOString().split('T')[0], taxSlab: 18, roundOff: 0 },
   })
 
   const watchedClientId = watch('clientId')
@@ -212,7 +228,8 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
   // Group by the LR's billing client (order's billing party, else placing client) — not the
   // placing client — so a different-payer order (e.g. billed to Client2) invoices correctly.
   const eligibleLrs = allLrs.filter(
-    lr => (lr.billingClientId ?? lr.clientId) === clientId && lr.lrStatus === 'DELIVERED' && !invoicedLrIds.has(lr.id)
+    lr => (lr.billingClientId ?? lr.clientId) === clientId && lr.lrStatus === 'DELIVERED'
+      && (!invoicedLrIds.has(lr.id) || editLrIds.has(lr.id))
   )
 
   // Group eligible LRs by order
@@ -262,7 +279,7 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
       const taxPayload = isIntraState
         ? { cgstPercentage: slab / 2, sgstPercentage: slab / 2 }
         : { igstPercentage: slab }
-      return invoicesApi.create({
+      const payload = {
         clientId,
         lrIds:       Array.from(selectedLrIds),
         invoiceDate: data.invoiceDate || undefined,
@@ -270,11 +287,13 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
         remarks:     data.remarks || undefined,
         roundOff:    Number(data.roundOff) || 0,
         ...taxPayload,
-      })
+      }
+      return isEdit ? invoicesApi.update(editInvoice!.id, payload) : invoicesApi.create(payload)
     },
     onSuccess: (res) => {
-      toast.success('Invoice created successfully')
+      toast.success(isEdit ? 'Invoice updated successfully' : 'Invoice created successfully')
       qc.invalidateQueries({ queryKey: ['invoices'] })
+      qc.invalidateQueries({ queryKey: ['invoice', editInvoice?.id] })
       // Newly-invoiced LRs must drop off the available list immediately
       qc.invalidateQueries({ queryKey: ['invoiced-lr-ids'] })
       qc.invalidateQueries({ queryKey: ['lrs-delivered'] })
@@ -283,7 +302,7 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
     },
     onError: (e: unknown) => {
       const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
-      toast.error(msg ?? 'Failed to create invoice')
+      toast.error(msg ?? (isEdit ? 'Failed to update invoice' : 'Failed to create invoice'))
     },
   })
 
@@ -291,7 +310,9 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
     <Sheet open onOpenChange={v => !v && onClose()}>
       <SheetContent className="w-full sm:max-w-5xl p-0 flex flex-col">
         <SheetHeader className="px-6 pt-6">
-          <SheetTitle className="text-lg font-semibold">Create Invoice</SheetTitle>
+          <SheetTitle className="text-lg font-semibold">
+            {isEdit ? `Edit Invoice ${editInvoice!.invoiceNumber}` : 'Create Invoice'}
+          </SheetTitle>
         </SheetHeader>
 
         <div className="flex-1 flex min-h-0 overflow-hidden">
@@ -324,12 +345,16 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
           {/* ── Client ── */}
           <div className="space-y-1.5">
             <Label className="text-sm font-medium">Client *</Label>
-            <SearchableSelect
-              value={String(watchedClientId ?? '')}
-              onValueChange={val => setValue('clientId', Number(val), { shouldValidate: true })}
-              options={clientOptions}
-              placeholder="Search and select client…"
-            />
+            {isEdit ? (
+              <Input value={editInvoice!.clientName} readOnly className="bg-gray-100 text-gray-700 cursor-not-allowed" />
+            ) : (
+              <SearchableSelect
+                value={String(watchedClientId ?? '')}
+                onValueChange={val => setValue('clientId', Number(val), { shouldValidate: true })}
+                options={clientOptions}
+                placeholder="Search and select client…"
+              />
+            )}
             {errors.clientId && <p className="text-red-500 text-xs mt-1">{errors.clientId.message}</p>}
           </div>
 
@@ -595,8 +620,10 @@ function CreateInvoiceDialog({ onClose }: { onClose: () => void }) {
               className="bg-feros-navy hover:bg-feros-navy/90 text-white min-w-[140px]"
             >
               {mutation.isPending
-                ? 'Creating…'
-                : `Create Invoice (${selectedLrIds.size} LR${selectedLrIds.size !== 1 ? 's' : ''})`}
+                ? (isEdit ? 'Saving…' : 'Creating…')
+                : isEdit
+                  ? `Save Changes (${selectedLrIds.size} LR${selectedLrIds.size !== 1 ? 's' : ''})`
+                  : `Create Invoice (${selectedLrIds.size} LR${selectedLrIds.size !== 1 ? 's' : ''})`}
             </Button>
           </div>
           </form>

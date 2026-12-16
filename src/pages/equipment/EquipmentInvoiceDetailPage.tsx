@@ -3,10 +3,11 @@ import { useRef, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowLeft, FileText, X, Download, DollarSign, Receipt, Percent, CreditCard, Trash2, Plus } from 'lucide-react'
+import { ArrowLeft, FileText, X, Download, DollarSign, Receipt, Percent, CreditCard, Trash2, Plus, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { CreateEquipmentInvoiceDialog } from '@/pages/equipment/CreateEquipmentInvoiceDialog'
 import { equipmentInvoicesApi } from '@/api/equipmentInvoices'
 import { equipmentReceivablesApi } from '@/api/equipmentReceivables'
 import { workOrdersApi } from '@/api/workOrders'
@@ -306,6 +307,7 @@ export function EquipmentInvoiceDetailPage() {
   const qc = useQueryClient()
   const companyName = useAuthStore(s => s.companyName) ?? ''
   const [showPreview, setShowPreview] = useState(false)
+  const [showEdit, setShowEdit] = useState(false)
   const [showPaymentDialog, setShowPaymentDialog] = useState(false)
   const [paymentForm, setPaymentForm] = useState<EquipmentPaymentRequest>({
     amount: 0, paymentDate: new Date().toISOString().slice(0, 10),
@@ -473,6 +475,14 @@ export function EquipmentInvoiceDetailPage() {
                   className="flex items-center gap-2 bg-white/10 hover:bg-red-500/30 text-red-300 border border-white/20 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
                 >
                   <X className="h-4 w-4" /> Cancel
+                </button>
+              )}
+              {invoice.status === 'DRAFT' && (
+                <button
+                  onClick={() => setShowEdit(true)}
+                  className="flex items-center gap-2 bg-white/20 hover:bg-white/30 text-white border border-white/30 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+                >
+                  <Pencil className="h-4 w-4" /> Edit
                 </button>
               )}
               {invoice.status === 'DRAFT' && (
@@ -742,6 +752,10 @@ export function EquipmentInvoiceDetailPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {showEdit && (
+        <CreateEquipmentInvoiceDialog open onClose={() => setShowEdit(false)} editInvoice={invoice} />
+      )}
     </div>
   )
 }

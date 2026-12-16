@@ -65,6 +65,9 @@ export const leaseInvoicesApi = {
   }) =>
     apiClient.post<ApiResponse<LeaseInvoice>>('/vehicle-leases/invoices', data).then(r => r.data),
 
+  update: (id: number, data: unknown) =>
+    apiClient.put<ApiResponse<LeaseInvoice>>(`/vehicle-leases/invoices/${id}`, data).then(r => r.data),
+
   create: (leaseId: number, data: {
     invoiceDate: string
     dueDate?: string

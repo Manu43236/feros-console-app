@@ -1,10 +1,12 @@
 import { Spinner } from '@/components/ui/loader'
+import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowLeft, FileText, X, Receipt, DollarSign, Percent } from 'lucide-react'
+import { ArrowLeft, FileText, X, Receipt, DollarSign, Percent, Pencil } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { leaseInvoicesApi } from '@/api/leaseInvoices'
+import { CreateLeaseInvoiceDrawer } from '@/pages/invoices/CreateLeaseInvoiceDrawer'
 import type { LeaseInvoiceStatus } from '@/types'
 import { cn } from '@/lib/utils'
 
@@ -50,6 +52,7 @@ export function LeaseInvoiceDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const [showEdit, setShowEdit] = useState(false)
 
   const { data, isLoading } = useQuery({
     queryKey: ['lease-invoice', Number(id)],
@@ -144,6 +147,14 @@ export function LeaseInvoiceDetailPage() {
               >
                 <FileText className="h-4 w-4" /> View Invoice
               </button>
+              {invoice.status === 'DRAFT' && (
+                <button
+                  onClick={() => setShowEdit(true)}
+                  className="flex items-center gap-2 bg-white/20 hover:bg-white/30 text-white border border-white/30 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+                >
+                  <Pencil className="h-4 w-4" /> Edit
+                </button>
+              )}
               {nextStatuses.filter(s => s !== 'CANCELLED').map(s => (
                 <button key={s}
                   onClick={() => statusMutation.mutate(s)}
@@ -254,6 +265,9 @@ export function LeaseInvoiceDetailPage() {
         </div>
       )}
 
+      {showEdit && (
+        <CreateLeaseInvoiceDrawer open onClose={() => setShowEdit(false)} editInvoice={invoice} />
+      )}
     </div>
   )
 }

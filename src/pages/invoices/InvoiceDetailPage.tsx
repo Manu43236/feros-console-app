@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { invoicesApi } from '@/api/invoices'
 import { toast } from 'sonner'
-import { InvoiceStatusBadge } from './InvoicesPage'
+import { InvoiceStatusBadge, CreateInvoiceDialog } from './InvoicesPage'
 import { InvoiceDocument } from './InvoicePrintPage'
 import type { PaymentMode } from '@/types'
 import { cn } from '@/lib/utils'
@@ -23,65 +23,6 @@ import { Input } from '@/components/ui/input'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 
 // ── Edit Invoice Dialog ───────────────────────────────────────────────────
-function EditInvoiceDialog({ invoiceId, currentDueDate, currentRemarks, open, onClose }: {
-  invoiceId: number; currentDueDate?: string; currentRemarks?: string; open: boolean; onClose: () => void
-}) {
-  const qc = useQueryClient()
-  const [dueDate, setDueDate]   = useState(currentDueDate ?? '')
-  const [remarks, setRemarks]   = useState(currentRemarks ?? '')
-
-  const mutation = useMutation({
-    mutationFn: () => invoicesApi.update(invoiceId, {
-      dueDate:  dueDate || undefined,
-      remarks:  remarks || undefined,
-    }),
-    onSuccess: () => {
-      toast.success('Invoice updated')
-      qc.invalidateQueries({ queryKey: ['invoice', invoiceId] })
-      qc.invalidateQueries({ queryKey: ['invoices'] })
-      onClose()
-    },
-    onError: (e: unknown) => {
-      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
-      toast.error(msg ?? 'Failed to update invoice')
-    },
-  })
-
-  return (
-    <Dialog open={open} onOpenChange={v => !v && onClose()}>
-      <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>Edit Invoice</DialogTitle></DialogHeader>
-        <div className="space-y-4 pt-2">
-          <div className="space-y-1.5">
-            <Label>Due Date</Label>
-            <Input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Remarks</Label>
-            <textarea
-              value={remarks}
-              onChange={e => setRemarks(e.target.value)}
-              rows={3}
-              className="w-full border border-input rounded-md px-3 py-2 text-sm resize-none bg-background"
-              placeholder="Optional note…"
-            />
-          </div>
-          <div className="flex justify-end gap-3 pt-2 border-t">
-            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-            <Button
-              onClick={() => mutation.mutate()}
-              disabled={mutation.isPending}
-              className="bg-feros-navy hover:bg-feros-navy/90 text-white"
-            >
-              {mutation.isPending ? 'Saving…' : 'Save Changes'}
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
 // ── Record Payment Dialog ─────────────────────────────────────────────────
 const paymentSchema = z.object({
   amount:           z.coerce.number().positive('Enter a valid amount'),
@@ -310,7 +251,7 @@ export function InvoiceDetailPage() {
   const canSend    = invoice.invoiceStatus === 'DRAFT'
   const canPay     = ['SENT','PARTIALLY_PAID','OVERDUE'].includes(invoice.invoiceStatus)
   const canCancel  = ['DRAFT','SENT'].includes(invoice.invoiceStatus)
-  const canEdit    = ['DRAFT','SENT','PARTIALLY_PAID','OVERDUE'].includes(invoice.invoiceStatus)
+  const canEdit    = invoice.invoiceStatus === 'DRAFT'
 
   return (
     <div className="space-y-5">
@@ -620,13 +561,7 @@ export function InvoiceDetailPage() {
       </p>
 
       {/* ── Dialogs ── */}
-      <EditInvoiceDialog
-        invoiceId={id}
-        currentDueDate={invoice.dueDate ?? undefined}
-        currentRemarks={invoice.remarks ?? undefined}
-        open={showEdit}
-        onClose={() => setShowEdit(false)}
-      />
+      {showEdit && <CreateInvoiceDialog editInvoice={invoice} onClose={() => setShowEdit(false)} />}
       <RecordPaymentDialog
         invoiceId={id}
         balanceDue={balanceDue}
