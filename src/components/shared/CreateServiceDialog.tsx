@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Wrench, Plus, X } from 'lucide-react'
-import { vehicleServicesApi } from '@/api/vehicles'
+import { vehicleServicesApi, vehiclesApi } from '@/api/vehicles'
 import { globalMastersApi } from '@/api/masters'
 import { toast } from 'sonner'
 import { getApiError } from '@/lib/apiError'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import type { MasterItem } from '@/types'
@@ -26,8 +27,9 @@ interface VendorPart {
 }
 
 interface Props {
-  vehicleId: number
-  vehicleReg: string
+  /** Pre-set vehicle (e.g. from a breakdown). Omit to let the user pick inside the drawer. */
+  vehicleId?: number
+  vehicleReg?: string
   breakdownId?: number
   currentOdometer?: number
   open: boolean
@@ -40,6 +42,13 @@ export function CreateServiceDialog({
   vehicleId, vehicleReg, breakdownId, currentOdometer, open, onClose, onSuccess,
 }: Props) {
   const qc = useQueryClient()
+
+  const needsPicker = vehicleId == null
+  const [pickedVehicleId, setPickedVehicleId] = useState<number | null>(vehicleId ?? null)
+  const { data: vehiclesRes } = useQuery({ queryKey: ['vehicles'], queryFn: () => vehiclesApi.getAll(), enabled: open && needsPicker })
+  const vehicles = (vehiclesRes?.data ?? []).filter(v => v.isActive)
+  const vId = vehicleId ?? pickedVehicleId
+  const vReg = vehicleReg ?? vehicles.find(v => v.id === pickedVehicleId)?.registrationNumber ?? ''
 
   const [triggeredBy,         setTriggeredBy]         = useState<string>(breakdownId ? 'BREAKDOWN' : 'SCHEDULED')
   const [serviceType,         setServiceType]         = useState<'INTERNAL' | 'THIRD_PARTY' | 'OEM_CENTER'>('INTERNAL')
@@ -83,8 +92,8 @@ export function CreateServiceDialog({
       }
       toast.success('Service created')
       qc.invalidateQueries({ queryKey: ['vehicle-services'] })
-      qc.invalidateQueries({ queryKey: ['vehicle-breakdowns-history', vehicleId] })
-      qc.invalidateQueries({ queryKey: ['vehicle', vehicleId] })
+      qc.invalidateQueries({ queryKey: ['vehicle-breakdowns-history', vId] })
+      qc.invalidateQueries({ queryKey: ['vehicle', vId] })
       qc.invalidateQueries({ queryKey: ['vehicles'] })
       onSuccess?.()
       handleClose()
@@ -104,6 +113,7 @@ export function CreateServiceDialog({
     setSelectedTaskIds(new Set()); setTaskDrafts({}); setCustomTasks([])
     setShowCustom(false); setCustomTaskName('')
     setVendorParts([]); setPartDesc(''); setPartCost(''); setShowAddPart(false)
+    if (needsPicker) setPickedVehicleId(null)
     onClose()
   }
 
@@ -136,6 +146,7 @@ export function CreateServiceDialog({
   }
 
   function handleSubmit() {
+    if (!vId) { toast.error('Select a vehicle'); return }
     const tasks = buildTasks()
     if (tasks.length === 0) { toast.error('Add at least one task'); return }
     if (payerType === 'INSURANCE' && !insuranceClaimNo.trim()) {
@@ -145,7 +156,7 @@ export function CreateServiceDialog({
       toast.error('Certificate number is required for compliance service'); return
     }
     mutation.mutate({
-      vehicleId,
+      vehicleId: vId,
       triggeredBy,
       breakdownId: breakdownId ?? null,
       serviceType,
@@ -173,16 +184,33 @@ export function CreateServiceDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={v => !v && handleClose()}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+    <Sheet open={open} onOpenChange={v => !v && handleClose()}>
+      <SheetContent className="max-w-lg">
+        <SheetHeader>
+          <SheetTitle className="flex items-center gap-2">
             <Wrench size={16} className="text-feros-navy" /> New Service
-          </DialogTitle>
-          <p className="text-xs text-gray-400 font-mono">{vehicleReg}</p>
-        </DialogHeader>
+          </SheetTitle>
+          {vReg && <p className="text-xs text-gray-400 font-mono">{vReg}</p>}
+        </SheetHeader>
 
-        <div className="space-y-4 pt-1">
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+
+          {needsPicker && (
+            <div className="space-y-1.5">
+              <Label>Vehicle <span className="text-red-500">*</span></Label>
+              <SearchableSelect
+                options={vehicles.map(v => ({ value: String(v.id), label: v.registrationNumber }))}
+                value={pickedVehicleId ? String(pickedVehicleId) : ''}
+                onValueChange={val => setPickedVehicleId(Number(val))}
+                placeholder="Search vehicle…"
+              />
+            </div>
+          )}
+
+          {!vId ? (
+            <p className="py-10 text-center text-sm text-gray-400">Select a vehicle to continue</p>
+          ) : (
+          <>
 
           {/* Triggered By — hidden when breakdownId is pre-set */}
           {!breakdownId && (
@@ -507,8 +535,10 @@ export function CreateServiceDialog({
             </Button>
           </div>
 
+          </>
+          )}
         </div>
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   )
 }

@@ -15,7 +15,6 @@ import type { BoardBreakdown, BoardService, ServiceBoardConfig } from '@/compone
 import type { SmServiceItem } from '@/types'
 import { useAuthStore } from '@/store/authStore'
 import { EquipmentServiceManagerPage } from '@/pages/equipment/EquipmentServiceManagerPage'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Button } from '@/components/ui/button'
@@ -165,20 +164,17 @@ function svcToBoard(s: SmServiceItem): BoardService {
 function VehicleServiceManagerView() {
   const qc = useQueryClient()
   const [logService, setLogService] = useState<{ vehicleId: number; vehicleReg: string; breakdownId?: number } | null>(null)
-  const [pickingVehicle, setPickingVehicle] = useState(false)
+  const [creatingGeneral, setCreatingGeneral] = useState(false)
   const [pdfServiceId, setPdfServiceId] = useState<number | null>(null)
-  const [pickedVehicleId, setPickedVehicleId] = useState<number | null>(null)
   const [reportingBreakdown, setReportingBreakdown] = useState(false)
 
   const { data: dashRes } = useQuery({ queryKey: ['sm-dashboard'], queryFn: serviceManagerApi.getDashboard, refetchInterval: 60_000 })
   const { data: techRes } = useQuery({ queryKey: ['sm-technicians'], queryFn: serviceManagerApi.getTechnicians })
   const { data: partsRes } = useQuery({ queryKey: ['spare-parts'], queryFn: sparePartsApi.getAll })
   const { data: typesRes } = useQuery({ queryKey: ['service-task-types'], queryFn: globalMastersApi.getServiceTaskTypes })
-  const { data: vehiclesRes } = useQuery({ queryKey: ['vehicles'], queryFn: () => vehiclesApi.getAll(), enabled: pickingVehicle })
 
   const dashboard = dashRes?.data
   const technicians = techRes?.data ?? []
-  const vehicles = (vehiclesRes?.data ?? []).filter(v => v.isActive)
 
   const boardBreakdowns: BoardBreakdown[] = (dashboard?.breakdowns ?? []).map(b => ({
     id: b.breakdownId,
@@ -194,17 +190,6 @@ function VehicleServiceManagerView() {
   }))
   const boardServices: BoardService[] = (dashboard?.generalServices ?? []).map(svcToBoard)
 
-  function openVehiclePicker() {
-    setPickedVehicleId(null)
-    setPickingVehicle(true)
-  }
-
-  function confirmVehicle() {
-    const v = vehicles.find(x => x.id === pickedVehicleId)
-    if (!v) return
-    setPickingVehicle(false)
-    setLogService({ vehicleId: v.id, vehicleReg: v.registrationNumber })
-  }
 
   const cfg: ServiceBoardConfig = {
     title: 'Service Manager',
@@ -225,7 +210,7 @@ function VehicleServiceManagerView() {
       return res.data?.url
     },
     onLogService: (b) => setLogService({ vehicleId: b.assetId, vehicleReg: b.assetName, breakdownId: b.id }),
-    onCreateGeneralService: openVehiclePicker,
+    onCreateGeneralService: () => setCreatingGeneral(true),
     onAddAttachment: async (serviceId, type, file, label) => {
       await vehicleServicesApi.addAttachment(serviceId, type, await compressImage(file), label)
       qc.invalidateQueries({ queryKey: ['sm-dashboard'] })
@@ -254,27 +239,6 @@ function VehicleServiceManagerView() {
 
       <ServicePdfDialog serviceId={pdfServiceId} onClose={() => setPdfServiceId(null)} />
 
-      {/* Vehicle picker before opening CreateServiceDialog */}
-      <Dialog open={pickingVehicle} onOpenChange={v => !v && setPickingVehicle(false)}>
-        <DialogContent className="max-w-sm min-h-[300px]">
-          <DialogHeader><DialogTitle>Select Vehicle</DialogTitle></DialogHeader>
-          <div className="space-y-4 pt-1">
-            <SearchableSelect
-              options={vehicles.map(v => ({ value: String(v.id), label: v.registrationNumber }))}
-              value={pickedVehicleId ? String(pickedVehicleId) : ''}
-              onValueChange={val => setPickedVehicleId(Number(val))}
-              placeholder="Search vehicle…"
-            />
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setPickingVehicle(false)}>Cancel</Button>
-              <Button disabled={!pickedVehicleId} onClick={confirmVehicle} className="bg-feros-navy hover:bg-feros-navy/90 text-white">
-                Next
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
       {logService && (
         <CreateServiceDialog
           vehicleId={logService.vehicleId}
@@ -285,6 +249,13 @@ function VehicleServiceManagerView() {
           onSuccess={() => qc.invalidateQueries({ queryKey: ['sm-dashboard'] })}
         />
       )}
+
+      {/* General service — vehicle picked inside the drawer */}
+      <CreateServiceDialog
+        open={creatingGeneral}
+        onClose={() => setCreatingGeneral(false)}
+        onSuccess={() => qc.invalidateQueries({ queryKey: ['sm-dashboard'] })}
+      />
 
       <ReportBreakdownDialog
         open={reportingBreakdown}

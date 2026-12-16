@@ -14,6 +14,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from 'sonner'
 import { equipmentApi } from '@/api/equipment'
@@ -648,10 +650,19 @@ function defaultDraft(currentHmr?: number | null): ServiceDraft {
   }
 }
 
+type PickMachine = {
+  id: number; makeName: string; modelName: string
+  registrationNumber?: string | null; serialNumber?: string | null
+  currentMeterReading?: number | string | null
+}
+
 export function ServiceDialog({
-  open, onClose, equipmentId, editing, currentHmr,
-}: { open: boolean; onClose: () => void; equipmentId: number; editing: EquipmentServiceRecord | null; currentHmr?: number | null }) {
+  open, onClose, equipmentId, editing, currentHmr, machines,
+}: { open: boolean; onClose: () => void; equipmentId?: number; editing: EquipmentServiceRecord | null; currentHmr?: number | null; machines?: PickMachine[] }) {
   const qc = useQueryClient()
+  const needsPicker = equipmentId == null
+  const [pickedId, setPickedId] = useState<number | null>(equipmentId ?? null)
+  const eqId = equipmentId ?? pickedId
   const [form, setForm] = useState<ServiceDraft>(defaultDraft(editing ? null : currentHmr))
   const [selectedTaskIds, setSelectedTaskIds] = useState<Set<number>>(new Set())
   const [taskDrafts, setTaskDrafts] = useState<Record<number, TaskDraft>>({})
@@ -667,9 +678,9 @@ export function ServiceDialog({
   })
 
   const { data: machineLogsRes } = useQuery({
-    queryKey: ['eq-machine-logs', equipmentId],
-    queryFn: () => equipmentApi.getMachineDailyLogs(equipmentId),
-    enabled: open && form.triggeredBy === 'BREAKDOWN',
+    queryKey: ['eq-machine-logs', eqId],
+    queryFn: () => equipmentApi.getMachineDailyLogs(eqId!),
+    enabled: open && !!eqId && form.triggeredBy === 'BREAKDOWN',
   })
   const breakdownLogs = (machineLogsRes?.data ?? []).filter(l => (l.breakdownHours ?? 0) > 0)
   const taskTypes: MasterItem[] = taskTypesRes?.data ?? []
@@ -711,10 +722,10 @@ export function ServiceDialog({
   const mut = useMutation({
     mutationFn: (data: EquipmentServiceRequest) =>
       editing
-        ? equipmentApi.updateService(equipmentId, editing.id, data)
-        : equipmentApi.createService(equipmentId, data),
+        ? equipmentApi.updateService(eqId!, editing.id, data)
+        : equipmentApi.createService(eqId!, data),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['eq-services', equipmentId] })
+      qc.invalidateQueries({ queryKey: ['eq-services', eqId] })
       toast.success(editing ? 'Service updated' : 'Service created')
       handleClose()
     },
@@ -725,6 +736,7 @@ export function ServiceDialog({
     setForm(defaultDraft(currentHmr))
     setSelectedTaskIds(new Set()); setTaskDrafts({}); setCustomTasks([])
     setCustomName(''); setShowCustom(false); setBreakdownLogId(null)
+    if (needsPicker) setPickedId(null)
     onClose()
   }
 
@@ -746,6 +758,7 @@ export function ServiceDialog({
   }
 
   function handleSubmit() {
+    if (!eqId) { toast.error('Select a machine'); return }
     const tasks = [
       ...Array.from(selectedTaskIds).map(id => {
         const d = taskDrafts[id] ?? { isRecurring: false }
@@ -781,16 +794,46 @@ export function ServiceDialog({
   const btnCls = (active: boolean) => cn('py-2 rounded-lg border-2 text-xs font-medium transition-colors',
     active ? 'border-[#1C1400] bg-[#1C1400]/5 text-[#1C1400]' : 'border-gray-200 text-gray-500 hover:border-gray-300')
 
+  const selectedMachine = machines?.find(m => m.id === pickedId)
+
   return (
-    <Dialog open={open} onOpenChange={v => !v && handleClose()}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+    <Sheet open={open} onOpenChange={v => !v && handleClose()}>
+      <SheetContent className="max-w-lg">
+        <SheetHeader>
+          <SheetTitle className="flex items-center gap-2">
             <Wrench size={16} className="text-[#1C1400]" />
             {editing ? 'Edit Service' : 'New Service Record'}
-          </DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4 pt-1">
+          </SheetTitle>
+        </SheetHeader>
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+
+          {needsPicker && (
+            <div className="space-y-1.5">
+              <Label>Machine <span className="text-red-500">*</span></Label>
+              <SearchableSelect
+                options={(machines ?? []).map(m => ({ value: String(m.id), label: m.registrationNumber || m.serialNumber || `${m.makeName} ${m.modelName}` }))}
+                value={pickedId ? String(pickedId) : ''}
+                onValueChange={val => {
+                  const id = Number(val)
+                  setPickedId(id)
+                  const m = machines?.find(x => x.id === id)
+                  set('hmrAtService', m?.currentMeterReading != null ? String(m.currentMeterReading) : '')
+                }}
+                placeholder="Select by registration number"
+              />
+              {selectedMachine && (
+                <p className="mt-1.5 text-xs text-gray-500">
+                  {selectedMachine.makeName} {selectedMachine.modelName}
+                  {selectedMachine.serialNumber ? ` · ${selectedMachine.serialNumber}` : ''}
+                </p>
+              )}
+            </div>
+          )}
+
+          {!eqId ? (
+            <p className="py-10 text-center text-sm text-gray-400">Select a machine to continue</p>
+          ) : (
+          <>
 
           {/* Trigger */}
           <div className="space-y-1.5">
@@ -992,9 +1035,12 @@ export function ServiceDialog({
               {mut.isPending ? 'Saving…' : editing ? 'Update Service' : 'Create Service'}
             </Button>
           </div>
+
+          </>
+          )}
         </div>
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   )
 }
 
