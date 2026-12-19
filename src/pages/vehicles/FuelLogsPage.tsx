@@ -219,6 +219,7 @@ function FuelLogDialog({
       toast.error('Fill all required fields')
       return
     }
+    if (form.fillDate > nowDateTimeLocal()) { toast.error('Fill date cannot be in the future'); return }
     if (litresError) { toast.error(litresError); return }
     const remaining = parseFloat(form.fuelLevelBeforeFill)
     if (isNaN(remaining) || remaining < 0 || (tankCapacity != null && remaining > tankCapacity)) {
@@ -277,7 +278,7 @@ function FuelLogDialog({
           {/* Date + Time */}
           <div>
             <Label>Fill Date & Time *</Label>
-            <Input type="datetime-local" className="mt-1" value={form.fillDate}
+            <Input type="datetime-local" className="mt-1" max={nowDateTimeLocal()} value={form.fillDate}
               onChange={e => set('fillDate', e.target.value)} />
           </div>
 
