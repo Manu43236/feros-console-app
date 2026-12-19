@@ -59,10 +59,11 @@ function Badge({ label }: { label: string }) {
 }
 
 // ── Generic table ──────────────────────────────────────────────────────────────
-function ReportTable({ headers, rows, loading }: {
+function ReportTable({ headers, rows, loading, totals }: {
   headers: string[]
   rows: React.ReactNode[][]
   loading: boolean
+  totals?: React.ReactNode[]   // optional footer row (aligns after the S.No. column)
 }) {
   if (loading) return <div className="text-center py-16 text-gray-400 text-sm"><Spinner /></div>
   if (rows.length === 0) return (
@@ -92,6 +93,16 @@ function ReportTable({ headers, rows, loading }: {
               </tr>
             ))}
           </tbody>
+          {totals && (
+            <tfoot>
+              <tr className="bg-gray-100 font-semibold text-gray-800 border-t-2">
+                <td className="px-4 py-2.5 whitespace-nowrap">Total</td>
+                {totals.map((cell, j) => (
+                  <td key={j} className="px-4 py-2.5 whitespace-nowrap">{cell}</td>
+                ))}
+              </tr>
+            </tfoot>
+          )}
         </table>
         <div className="px-4 py-2 border-t bg-gray-50 text-xs text-gray-500">
           {rows.length} record{rows.length !== 1 ? 's' : ''}
@@ -156,8 +167,22 @@ function EquipmentTable({ rows, loading }: { rows: AttendanceDailyRow[]; loading
 }
 
 function SummaryTable({ rows, loading }: { rows: AttendanceSummaryRow[]; loading: boolean }) {
+  const sum = (f: (r: AttendanceSummaryRow) => number) => rows.reduce((a, r) => a + f(r), 0)
+  const present = sum(r => r.presentDays)
+  const total = sum(r => r.totalRecords)
+  const totals = rows.length ? [
+    '', '',
+    present,
+    sum(r => r.absentDays),
+    sum(r => r.leaveDays),
+    sum(r => r.halfDays),
+    sum(r => r.otherDays),
+    total,
+    `${total > 0 ? Math.round((present / total) * 100) : 0}%`,
+  ] : undefined
   return <ReportTable
     loading={loading}
+    totals={totals}
     headers={['Employee', 'Role', 'Vehicle', 'Present', 'Absent', 'Leave', 'Half Day', 'Other', 'Total', 'Present %']}
     rows={rows.map(r => [
       <span className="font-medium">{r.employeeName}</span>,
@@ -739,7 +764,7 @@ export default function AttendanceReportsPage() {
             { label: 'Drivers',        value: report.drivers,       key: 'drivers',    base: 'bg-green-50 text-green-700 border-green-200',    active: 'bg-green-700 text-white border-green-700' },
             { label: 'Cleaners',       value: report.cleaners,      key: 'cleaners',   base: 'bg-teal-50 text-teal-700 border-teal-200',      active: 'bg-teal-700 text-white border-teal-700' },
             { label: 'Unassigned',     value: report.unassigned,    key: 'unassigned', base: 'bg-red-50 text-red-700 border-red-200',         active: 'bg-red-700 text-white border-red-700' },
-            { label: 'Empty',          value: report.empty ?? 0,    key: 'empty',      base: 'bg-orange-50 text-orange-700 border-orange-200', active: 'bg-orange-700 text-white border-orange-700' },
+            { label: 'Empty Staff',    value: report.empty ?? 0,    key: 'empty',      base: 'bg-orange-50 text-orange-700 border-orange-200', active: 'bg-orange-700 text-white border-orange-700' },
           ] : []
           return (
             <>
