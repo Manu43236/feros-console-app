@@ -149,10 +149,10 @@ function StockInDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-    <Dialog open onOpenChange={v => !v && onClose()}>
-      <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>Add Stock (Stock In)</DialogTitle></DialogHeader>
-        <div className="space-y-4">
+    <Sheet open onOpenChange={v => !v && onClose()}>
+      <SheetContent className="w-full sm:max-w-md overflow-y-auto">
+        <SheetHeader><SheetTitle>Add Stock (Stock In)</SheetTitle></SheetHeader>
+        <div className="space-y-4 mt-4">
           <div>
             <Label>Spare Part *</Label>
             <SearchableSelect
@@ -209,8 +209,8 @@ function StockInDialog({ onClose }: { onClose: () => void }) {
             {mutation.isPending ? 'Adding…' : 'Add Stock'}
           </Button>
         </div>
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
     {quickCreateName !== null && (
       <QuickCreatePartDialog
         defaultName={quickCreateName}
