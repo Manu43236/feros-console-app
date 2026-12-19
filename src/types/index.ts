@@ -2104,6 +2104,8 @@ export interface DailyFleetAttendanceReport {
   cleaners: number
   unassigned: number
   empty: number
+  unassignedDrivers?: string[]   // present, no vehicle — "Empty" view
+  unassignedCleaners?: string[]
   rows: DailyFleetAttendanceRow[]
 }
 

@@ -188,6 +188,21 @@ function applyFleetFilter(rows: DailyFleetAttendanceReport['rows'], filter: 'all
 }
 
 function DailyFleetTable({ report, filter, loading }: { report: DailyFleetAttendanceReport | undefined; filter: 'all' | 'drivers' | 'cleaners' | 'unassigned' | 'empty'; loading: boolean }) {
+  // "Empty" = staff who took attendance but have no vehicle — side-by-side Drivers | Cleaners
+  if (filter === 'empty') {
+    const drivers = report?.unassignedDrivers ?? []
+    const cleaners = report?.unassignedCleaners ?? []
+    const max = Math.max(drivers.length, cleaners.length)
+    const rows = Array.from({ length: max }, (_, i) => [
+      drivers[i]
+        ? <span className="text-green-700 font-medium">{drivers[i]}</span>
+        : <span className="text-gray-300">—</span>,
+      cleaners[i]
+        ? <span className="text-teal-700 font-medium">{cleaners[i]}</span>
+        : <span className="text-gray-300">—</span>,
+    ])
+    return <ReportTable loading={loading} headers={[`Drivers (${drivers.length})`, `Cleaners (${cleaners.length})`]} rows={rows} />
+  }
   const rows = applyFleetFilter(report?.rows ?? [], filter)
   return <ReportTable
     loading={loading}
@@ -508,8 +523,29 @@ export default function AttendanceReportsPage() {
       } else if (tab === 'fleet') {
         const report = fleetQuery.data?.data
         if (report) {
-          const filtered = applyFleetFilter(report.rows, fleetFilter)
           const label = fleetFilter !== 'all' ? fleetFilter.charAt(0).toUpperCase() + fleetFilter.slice(1) : undefined
+          if (fleetFilter === 'empty') {
+            // staff present with no vehicle — Drivers | Cleaners columns
+            const drivers = report.unassignedDrivers ?? []
+            const cleaners = report.unassignedCleaners ?? []
+            const max = Math.max(drivers.length, cleaners.length)
+            const staffRows: string[][] = Array.from({ length: max }, (_, i) => [String(i + 1), drivers[i] ?? '—', cleaners[i] ?? '—'])
+            if (format === 'csv') {
+              const content = [['#', 'Driver', 'Cleaner'], ...staffRows].map(row => row.map(v => `"${v}"`).join(',')).join('\n')
+              const a = document.createElement('a')
+              a.href = URL.createObjectURL(new Blob([content], { type: 'text/csv' }))
+              a.download = `fleet-attendance-${report.scope.replace(' ', '-').toLowerCase()}-${report.date}-empty.csv`
+              a.click()
+            } else {
+              await downloadTablePdf(
+                'Fleet Attendance — Empty (took attendance, no vehicle)',
+                `${report.scope} · ${report.date}`,
+                ['#', 'Driver', 'Cleaner'], staffRows,
+                `fleet-attendance-${report.scope.replace(' ', '-').toLowerCase()}-${report.date}-empty.pdf`,
+              )
+            }
+          } else {
+          const filtered = applyFleetFilter(report.rows, fleetFilter)
           if (format === 'csv') {
             const header = ['#', 'Vehicle No.', 'Scope', 'Type', 'Driver', 'Cleaner']
             const csvRows = filtered.map((r, i) => [i + 1, r.isLease ? `${r.registrationNumber} (Lease)` : r.registrationNumber, r.scope, r.vehicleType ?? '—', r.driverName, r.cleanerName])
@@ -520,6 +556,7 @@ export default function AttendanceReportsPage() {
             a.click()
           } else {
             await downloadDailyFleetAttendancePdf(report, filtered, label)
+          }
           }
         }
       }
