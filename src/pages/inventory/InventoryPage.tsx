@@ -198,9 +198,9 @@ function StockInvoiceDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Dialog open onOpenChange={v => !v && onClose()}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader><DialogTitle>Add Stock — Supplier Invoice</DialogTitle></DialogHeader>
+    <Sheet open onOpenChange={v => !v && onClose()}>
+      <SheetContent className="w-full sm:max-w-3xl overflow-y-auto">
+        <SheetHeader><SheetTitle>Add Stock — Supplier Invoice</SheetTitle></SheetHeader>
 
         {/* Invoice header */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -297,8 +297,8 @@ function StockInvoiceDialog({ onClose }: { onClose: () => void }) {
             </Button>
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   )
 }
 
