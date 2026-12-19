@@ -203,7 +203,7 @@ function StockInvoiceDialog({ onClose }: { onClose: () => void }) {
         <SheetHeader><SheetTitle>Add Stock — Supplier Invoice</SheetTitle></SheetHeader>
 
         {/* Invoice header */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 px-6 mt-4">
           <div>
             <Label>Supplier Name</Label>
             <Input className="mt-1" placeholder="e.g. Ram Auto Parts" value={header.supplierName} onChange={e => setHeader(h => ({ ...h, supplierName: e.target.value }))} />
@@ -227,66 +227,95 @@ function StockInvoiceDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         {/* Line items */}
-        <div className="mt-4 space-y-2">
-          <div className="grid grid-cols-[1fr_64px_120px_96px_84px_1fr_28px] gap-2 px-1 text-xs font-medium text-gray-500 uppercase tracking-wide">
-            <span>Part *</span><span>Qty *</span><span>Unit *</span><span>Unit Cost (₹)</span><span className="text-right">Amount</span><span>Notes</span><span />
-          </div>
+        <div className="mt-4 px-6 space-y-3">
           {items.map((item, idx) => {
             const lineAmount = (Number(item.quantity) || 0) * (Number(item.unitCost) || 0)
+            const curUnit = unitOf(item.sparePartId)
+            const unitOptions = [
+              ...(curUnit && !units.includes(curUnit) ? [{ value: curUnit, label: curUnit }] : []),
+              ...units.map(u => ({ value: u, label: u })),
+            ]
             return (
-            <div key={idx} className="grid grid-cols-[1fr_64px_120px_96px_84px_1fr_28px] gap-2 items-center">
-              <SearchableSelect
-                placeholder="Select part…"
-                value={item.sparePartId ? String(item.sparePartId) : ''}
-                onValueChange={v => updateItem(idx, { sparePartId: Number(v) })}
-                options={partOptions}
-                className="min-w-0"
-              />
-              <Input
-                type="number" min={0} step="any" placeholder="0" value={item.quantity}
-                onChange={e => updateItem(idx, { quantity: e.target.value })}
-              />
-              <select
-                className="w-full border rounded-md px-2 py-2 text-sm min-w-0 disabled:bg-gray-50 disabled:text-gray-400"
-                value={unitOf(item.sparePartId)}
-                disabled={!item.sparePartId || unitMut.isPending}
-                title={item.sparePartId ? 'Sets this part’s unit' : 'Select a part first'}
-                onChange={e => { const p = parts.find(pp => pp.id === item.sparePartId); if (p) unitMut.mutate({ part: p, unit: e.target.value }) }}
-              >
-                <option value="">{item.sparePartId ? '— Select unit —' : '—'}</option>
-                {unitOf(item.sparePartId) && !units.includes(unitOf(item.sparePartId)) && <option value={unitOf(item.sparePartId)}>{unitOf(item.sparePartId)}</option>}
-                {units.map(u => <option key={u} value={u}>{u}</option>)}
-              </select>
-              <Input
-                type="number" min={0} step="any" placeholder="0.00" value={item.unitCost}
-                onChange={e => updateItem(idx, { unitCost: e.target.value })}
-              />
-              <span className="text-right text-sm tabular-nums text-gray-700 pr-1">
-                {lineAmount > 0 ? `₹${lineAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : '—'}
-              </span>
-              <Input
-                placeholder="Optional" value={item.itemNotes}
-                onChange={e => updateItem(idx, { itemNotes: e.target.value })}
-              />
-              <button
-                onClick={() => removeRow(idx)}
-                disabled={items.length === 1}
-                className="flex items-center justify-center h-9 w-8 rounded text-gray-400 hover:text-red-500 disabled:opacity-30 disabled:cursor-not-allowed"
-              >
-                <Trash size={14} />
-              </button>
+            <div key={idx} className="rounded-lg border bg-gray-50/50 p-3 space-y-3">
+              {/* Part — full row */}
+              <div className="flex items-end gap-2">
+                <div className="flex-1 min-w-0">
+                  <Label>Part <span className="text-red-500">*</span></Label>
+                  <SearchableSelect
+                    className="mt-1"
+                    placeholder="Select part…"
+                    value={item.sparePartId ? String(item.sparePartId) : ''}
+                    onValueChange={v => updateItem(idx, { sparePartId: Number(v) })}
+                    options={partOptions}
+                  />
+                </div>
+                <button
+                  onClick={() => removeRow(idx)}
+                  disabled={items.length === 1}
+                  className="flex items-center justify-center h-10 w-9 rounded text-gray-400 hover:text-red-500 disabled:opacity-30 disabled:cursor-not-allowed"
+                >
+                  <Trash size={15} />
+                </button>
+              </div>
+
+              {/* Qty · Unit · Unit Cost · Amount — one row */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div>
+                  <Label>Qty <span className="text-red-500">*</span></Label>
+                  <Input
+                    className="mt-1"
+                    type="number" min={0} step="any" placeholder="0" value={item.quantity}
+                    onChange={e => updateItem(idx, { quantity: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label>Unit <span className="text-red-500">*</span></Label>
+                  <SearchableSelect
+                    className="mt-1"
+                    placeholder={item.sparePartId ? 'Select unit…' : '—'}
+                    value={curUnit}
+                    disabled={!item.sparePartId || unitMut.isPending}
+                    options={unitOptions}
+                    onValueChange={v => { const p = parts.find(pp => pp.id === item.sparePartId); if (p) unitMut.mutate({ part: p, unit: v }) }}
+                  />
+                </div>
+                <div>
+                  <Label>Unit Cost (₹)</Label>
+                  <Input
+                    className="mt-1"
+                    type="number" min={0} step="any" placeholder="0.00" value={item.unitCost}
+                    onChange={e => updateItem(idx, { unitCost: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label>Amount</Label>
+                  <div className="mt-1 h-10 flex items-center text-sm tabular-nums text-gray-700">
+                    {lineAmount > 0 ? `₹${lineAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : '—'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Notes — new row */}
+              <div>
+                <Label>Notes</Label>
+                <Input
+                  className="mt-1"
+                  placeholder="Optional" value={item.itemNotes}
+                  onChange={e => updateItem(idx, { itemNotes: e.target.value })}
+                />
+              </div>
             </div>
           )})}
         </div>
 
         <button
           onClick={addRow}
-          className="mt-2 flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-700 font-medium"
+          className="mt-3 ml-6 flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-700 font-medium"
         >
           <Plus size={15} /> Add Row
         </button>
 
-        <div className="flex items-center justify-between gap-2 pt-2 border-t mt-2">
+        <div className="flex items-center justify-between gap-2 pt-3 border-t mt-3 px-6 pb-6">
           <span className="text-sm text-gray-600">
             Total: <strong className="text-gray-900 tabular-nums">₹{grandTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</strong>
           </span>
