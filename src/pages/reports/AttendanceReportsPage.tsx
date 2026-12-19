@@ -171,7 +171,7 @@ function SummaryTable({ rows, loading }: { rows: AttendanceSummaryRow[]; loading
   const present = sum(r => r.presentDays)
   const total = sum(r => r.totalRecords)
   const totals = rows.length ? [
-    '', '',
+    '', '', '',   // Employee, Role, Vehicle
     present,
     sum(r => r.absentDays),
     sum(r => r.leaveDays),
