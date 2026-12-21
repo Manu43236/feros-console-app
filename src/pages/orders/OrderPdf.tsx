@@ -167,14 +167,18 @@ export function OrderPdfDocument({ order, companyName }: Props) {
 
         {/* Material / weight / freight */}
         <View style={S.detailsRow}>
-          <View style={S.detailBox}>
-            <Text style={S.infoLabel}>Material</Text>
-            <Text style={S.infoValueSm}>{order.materialTypeName}</Text>
-          </View>
-          <View style={S.detailBox}>
-            <Text style={S.infoLabel}>Total Quantity ({order.unitName ?? 'MT'})</Text>
-            <Text style={S.infoValueSm}>{Number(order.totalWeight).toLocaleString('en-IN')}</Text>
-          </View>
+          {!order.isMultiMaterial && (
+            <View style={S.detailBox}>
+              <Text style={S.infoLabel}>Material</Text>
+              <Text style={S.infoValueSm}>{order.materialTypeName}</Text>
+            </View>
+          )}
+          {!order.isMultiMaterial && (
+            <View style={S.detailBox}>
+              <Text style={S.infoLabel}>Total Quantity ({order.unitName ?? 'MT'})</Text>
+              <Text style={S.infoValueSm}>{Number(order.totalWeight).toLocaleString('en-IN')}</Text>
+            </View>
+          )}
           <View style={S.detailBox}>
             <Text style={S.infoLabel}>Freight Rate</Text>
             <Text style={S.infoValueSm}>{fmtRate(order)}</Text>

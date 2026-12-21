@@ -33,7 +33,7 @@ const liveSchema = z.object({
   billingPartyClientId: z.coerce.number().optional(),
   materialTypeId:       z.coerce.number().min(0, 'Select material type'),
   customMaterialName:   z.string().optional(),
-  totalWeight:          z.coerce.number().positive('Weight must be positive'),
+  totalWeight:          z.coerce.number().optional(), // required only for single-material (checked in submit)
   unitId:               z.coerce.number().optional(),
   orderDate:            z.string().optional(),
   expectedDeliveryDate: z.string().optional(),
@@ -116,6 +116,10 @@ function LiveOrderForm() {
       if (multi) {
         payload.isMultiMaterial = true
         payload.items = manifestToPayload(items)
+        // Quantity/Unit are hidden in multi mode — freight (PER_TON) still needs a total,
+        // so sum the manifest and take the first row's unit as primary.
+        payload.totalWeight = items.reduce((s, it) => s + (Number(it.quantity) || 0), 0)
+        payload.unitId = items[0]?.unitId || tonsId
         delete payload.materialTypeId
         delete payload.customMaterialName
       } else if (isOtherMaterial) delete payload.materialTypeId
@@ -137,6 +141,8 @@ function LiveOrderForm() {
     if (multi) {
       const err = validateManifest(items)
       if (err) { toast.error(err); return }
+    } else if (!data.totalWeight || data.totalWeight <= 0) {
+      toast.error('Quantity must be greater than zero'); return
     }
     mutation.mutate(data)
   }
@@ -145,6 +151,14 @@ function LiveOrderForm() {
     <form onSubmit={handleSubmit(submit)} className="space-y-6">
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5 space-y-4">
         <h2 className="font-semibold text-gray-800">Order Details</h2>
+
+        <MaterialManifest
+          enabled={multi}
+          onEnabledChange={v => { setMulti(v); if (v) setValue('materialTypeId', MATERIAL_OTHER) }}
+          items={items}
+          onChange={setItems}
+        />
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <Label>Client *</Label>
@@ -176,12 +190,15 @@ function LiveOrderForm() {
           </div>
           )}
 
+          {!multi && (
           <div className="space-y-1.5">
             <Label>Quantity *</Label>
             <Input type="number" step="0.01" min="0.01" placeholder="25.00" {...register('totalWeight')} />
             {errors.totalWeight && <p className="text-red-500 text-xs">{errors.totalWeight.message}</p>}
           </div>
+          )}
 
+          {!multi && (
           <div className="space-y-1.5">
             <Label>Unit *</Label>
             <SearchableSelect
@@ -191,6 +208,7 @@ function LiveOrderForm() {
               placeholder="Select unit"
             />
           </div>
+          )}
 
           <div className="space-y-1.5">
             <Label>Order Date</Label>
@@ -211,13 +229,6 @@ function LiveOrderForm() {
           onConsignorChange={id => setValue('consignorClientId', id)}
           onConsigneeChange={id => setValue('consigneeClientId', id)}
           onBillingPartyChange={id => setValue('billingPartyClientId', id)}
-        />
-
-        <MaterialManifest
-          enabled={multi}
-          onEnabledChange={v => { setMulti(v); if (v) setValue('materialTypeId', MATERIAL_OTHER) }}
-          items={items}
-          onChange={setItems}
         />
 
         {/* Source */}
