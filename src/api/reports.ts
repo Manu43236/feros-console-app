@@ -238,9 +238,9 @@ export const reportsApi = {
       params: { startDate, endDate },
     }).then(r => r.data),
 
-  exportBreakdowns: async (startDate: string, endDate: string, format: 'csv' | 'pdf', vehicle?: string) => {
+  exportBreakdowns: async (startDate: string, endDate: string, format: 'csv' | 'pdf', vehicle?: string, status?: string) => {
     const res = await apiClient.get('/reports/vehicles/breakdowns/export', {
-      params: { startDate, endDate, format, vehicle }, responseType: 'blob',
+      params: { startDate, endDate, format, vehicle, status }, responseType: 'blob',
     })
     triggerDownload(res.data as Blob, `breakdowns-${startDate}-${endDate}.${format}`)
   },

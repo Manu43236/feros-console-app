@@ -477,7 +477,6 @@ export default function VehicleReportsPage() {
     setExpiryTo('')
     setFleetView('detail')
     setSummaryTypeFilter('ALL')
-    if (key === 'breakdowns' && preset === 'today') applyPreset('this-month')
   }
 
   function applyPreset(p: DatePreset) {
@@ -626,7 +625,7 @@ const fuelQuery = useQuery({
         }
       }
       else if (tab === 'fuel-mileage') await reportsApi.exportFuelMileage(startDate, endDate, format, csv(vehicleFilter))
-      else if (tab === 'breakdowns') await reportsApi.exportBreakdowns(startDate, endDate, format, csv(vehicleFilter))
+      else if (tab === 'breakdowns') await reportsApi.exportBreakdowns(startDate, endDate, format, csv(vehicleFilter), statusFilter === 'ALL' ? undefined : statusFilter)
       else if (tab === 'doc-expiry') {
         const header = ['Vehicle No.', 'Vehicle Type', 'Document', 'Doc No.', 'Issue Date', 'Expiry Date', 'Issuer', 'Renewal Cost', 'Days Left', 'Status']
         const dataRows = docRows.map(r => [
@@ -860,16 +859,31 @@ const fuelQuery = useQuery({
           const vehicles = Array.from(new Set(allRows.map(r => r.registrationNumber))).sort()
           const vehicleOptions = vehicles.map(v => ({ value: v, label: v }))
           return (
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Vehicle</label>
-              <MultiSelect
-                values={vehicleFilter}
-                onValuesChange={setVehicleFilter}
-                options={vehicleOptions}
-                placeholder={`All Vehicles (${allRows.length})`}
-                className="w-52"
-              />
-            </div>
+            <>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Vehicle</label>
+                <MultiSelect
+                  values={vehicleFilter}
+                  onValuesChange={setVehicleFilter}
+                  options={vehicleOptions}
+                  placeholder={`All Vehicles (${allRows.length})`}
+                  className="w-52"
+                />
+              </div>
+              {tab === 'breakdowns' && (
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Status</label>
+                  <SearchableSelect value={statusFilter} onValueChange={setStatusFilter}
+                    options={[
+                      { value: 'ALL', label: 'All' },
+                      { value: 'REPORTED', label: 'Reported' },
+                      { value: 'IN_REPAIR', label: 'In Repair' },
+                      { value: 'RESOLVED', label: 'Resolved' },
+                      { value: 'VEHICLE_REPLACED', label: 'Vehicle Replaced' },
+                    ]} showSearch={false} className="w-40" />
+                </div>
+              )}
+            </>
           )
         })()}
 
@@ -930,9 +944,7 @@ const fuelQuery = useQuery({
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1">Period</label>
               <div className="flex gap-1">
-                {((tab === 'breakdowns'
-                  ? ['this-week', 'this-month', 'custom']
-                  : ['today', 'this-week', 'this-month', 'custom']) as DatePreset[]).map(p => (
+                {(['today', 'this-week', 'this-month', 'custom'] as DatePreset[]).map(p => (
                   <button
                     key={p}
                     onClick={() => applyPreset(p)}
@@ -1010,7 +1022,7 @@ const fuelQuery = useQuery({
         typeFilter={summaryTypeFilter}
       />}
 {tab === 'fuel-mileage'  && <FuelMileageTable rows={(fuelQuery.data?.data ?? []).filter(r => inFilter(vehicleFilter, r.registrationNumber))}        loading={fuelQuery.isLoading} />}
-      {tab === 'breakdowns'    && <BreakdownsTable  rows={(breakdownQuery.data?.data ?? []).filter(r => inFilter(vehicleFilter, r.registrationNumber))}   loading={breakdownQuery.isLoading} />}
+      {tab === 'breakdowns'    && <BreakdownsTable  rows={(breakdownQuery.data?.data ?? []).filter(r => inFilter(vehicleFilter, r.registrationNumber) && (statusFilter === 'ALL' || r.status === statusFilter))}   loading={breakdownQuery.isLoading} />}
       {tab === 'doc-expiry'    && <>
         <div className="flex flex-wrap gap-2 mb-3">
           {([
