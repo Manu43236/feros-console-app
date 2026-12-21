@@ -232,190 +232,201 @@ function AddEditTyreDialog({ open, onClose, tyre }: { open: boolean; onClose: ()
   )
 }
 
-// ── Bulk Add Tyres Dialog ───────────────────────────────────────────────────
+// ── Bulk Add Tyres Drawer ───────────────────────────────────────────────────
+type BulkTyreEntry = {
+  serialNumber: string
+  brand: string
+  size: string
+  tyreType: TyreType
+  plyRating: string
+  purchaseCost: string
+  tyreLifeYears: string
+  maxLifetimeKm: string
+  notes: string
+}
+
+function emptyEntry(): BulkTyreEntry {
+  return { serialNumber: '', brand: '', size: '', tyreType: 'RADIAL', plyRating: '', purchaseCost: '', tyreLifeYears: '', maxLifetimeKm: '', notes: '' }
+}
+
 function BulkAddTyreDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const qc = useQueryClient()
 
-  const [serials, setSerials] = useState<string[]>([''])
-  const [form, setForm] = useState({
-    brand:                 '',
-    size:                  '',
-    tyreType:              'RADIAL' as TyreType,
-    plyRating:             '',
-    purchaseDate:          '',
-    purchaseCost:          '',
-    tyreLifeYears:         '',
-    maxLifetimeKm:         '',
-    notes:                 '',
-    purchaseCondition:     'NEW' as TyrePurchaseCondition,
-    kmAtPurchase:          '',
+  const [common, setCommon] = useState({
+    purchaseCondition:      'NEW' as TyrePurchaseCondition,
+    kmAtPurchase:           '',
     retreadCountAtPurchase: '',
-    supplierName:          '',
-    invoiceNumber:         '',
+    purchaseDate:           '',
+    supplierName:           '',
+    invoiceNumber:          '',
   })
+  const [entries, setEntries] = useState<BulkTyreEntry[]>([emptyEntry()])
 
   const mutation = useMutation({
     mutationFn: () => tyresApi.bulkCreate({
-      serialNumbers:          serials.map(s => s.trim()).filter(Boolean),
-      brand:                  form.brand,
-      size:                   form.size,
-      tyreType:               form.tyreType,
-      plyRating:              form.plyRating || undefined,
-      purchaseDate:           form.purchaseDate || undefined,
-      purchaseCost:           form.purchaseCost  ? Number(form.purchaseCost)  : undefined,
-      tyreLifeYears:          form.tyreLifeYears ? Number(form.tyreLifeYears) : undefined,
-      maxLifetimeKm:          form.maxLifetimeKm ? Number(form.maxLifetimeKm) : undefined,
-      notes:                  form.notes || undefined,
-      purchaseCondition:      form.purchaseCondition,
-      kmAtPurchase:           form.kmAtPurchase  ? Number(form.kmAtPurchase)  : undefined,
-      retreadCountAtPurchase: form.retreadCountAtPurchase ? Number(form.retreadCountAtPurchase) : undefined,
-      supplierName:           form.supplierName  || undefined,
-      invoiceNumber:          form.invoiceNumber || undefined,
+      purchaseCondition:      common.purchaseCondition,
+      kmAtPurchase:           common.kmAtPurchase           ? Number(common.kmAtPurchase)           : undefined,
+      retreadCountAtPurchase: common.retreadCountAtPurchase ? Number(common.retreadCountAtPurchase) : undefined,
+      purchaseDate:           common.purchaseDate || undefined,
+      supplierName:           common.supplierName || undefined,
+      invoiceNumber:          common.invoiceNumber || undefined,
+      tyres: entries
+        .filter(e => e.serialNumber.trim())
+        .map(e => ({
+          serialNumber:  e.serialNumber.trim(),
+          brand:         e.brand,
+          size:          e.size,
+          tyreType:      e.tyreType,
+          plyRating:     e.plyRating || undefined,
+          purchaseCost:  e.purchaseCost  ? Number(e.purchaseCost)  : undefined,
+          tyreLifeYears: e.tyreLifeYears ? Number(e.tyreLifeYears) : undefined,
+          maxLifetimeKm: e.maxLifetimeKm ? Number(e.maxLifetimeKm) : undefined,
+          notes:         e.notes || undefined,
+        })),
     }),
     onSuccess: (res) => {
       toast.success(`${res.data?.length ?? 0} tyres added successfully`)
       qc.invalidateQueries({ queryKey: ['tyres'] })
+      setCommon({ purchaseCondition: 'NEW', kmAtPurchase: '', retreadCountAtPurchase: '', purchaseDate: '', supplierName: '', invoiceNumber: '' })
+      setEntries([emptyEntry()])
       onClose()
     },
     onError: (e: unknown) => { const _m = getApiError(e, 'Failed to add tyres'); if (_m) toast.error(_m) },
   })
 
-  const validSerials = serials.map(s => s.trim()).filter(Boolean)
-  const canSubmit = validSerials.length > 0 && form.brand && form.size
+  const validEntries = entries.filter(e => e.serialNumber.trim() && e.brand && e.size)
+  const canSubmit = validEntries.length === entries.filter(e => e.serialNumber.trim()).length && validEntries.length > 0
 
-  function addRow() { setSerials(s => [...s, '']) }
-  function removeRow(i: number) { setSerials(s => s.filter((_, idx) => idx !== i)) }
-  function updateSerial(i: number, val: string) { setSerials(s => s.map((v, idx) => idx === i ? val : v)) }
+  function updateEntry(i: number, patch: Partial<BulkTyreEntry>) {
+    setEntries(es => es.map((e, idx) => idx === i ? { ...e, ...patch } : e))
+  }
+  function addEntry() { setEntries(es => [...es, emptyEntry()]) }
+  function removeEntry(i: number) { setEntries(es => es.filter((_, idx) => idx !== i)) }
 
   return (
-    <Dialog open={open} onOpenChange={v => !v && onClose()}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Bulk Add Tyres</DialogTitle>
-          <p className="text-sm text-gray-500">Add multiple tyres with the same specs but different serial numbers in one go.</p>
-        </DialogHeader>
+    <Sheet open={open} onOpenChange={v => !v && onClose()}>
+      <SheetContent className="w-full sm:max-w-2xl p-0 flex flex-col">
+        <SheetHeader className="px-6 pt-6">
+          <SheetTitle>Bulk Add Tyres</SheetTitle>
+          <p className="text-sm text-gray-500">Shared purchase details apply to every tyre. Add one entry per tyre below.</p>
+        </SheetHeader>
 
-        <div className="space-y-5 pt-1">
-          {/* Serial Numbers */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Serial Numbers</p>
-              <span className="text-xs text-gray-400">{validSerials.length} tyre{validSerials.length !== 1 ? 's' : ''}</span>
-            </div>
-            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-              {serials.map((serial, i) => (
-                <div key={i} className="flex gap-2 items-center">
-                  <span className="text-xs text-gray-400 w-5 text-right shrink-0">{i + 1}.</span>
-                  <Input
-                    value={serial}
-                    onChange={e => updateSerial(i, e.target.value)}
-                    placeholder={`e.g. TYR-${String(i + 1).padStart(3, '0')}`}
-                    className="font-mono"
-                  />
-                  {serials.length > 1 && (
-                    <button type="button" onClick={() => removeRow(i)} className="text-gray-400 hover:text-red-500 shrink-0">
-                      <X size={14} />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-            <Button type="button" variant="outline" size="sm" onClick={addRow} className="gap-1.5 text-xs">
-              <Plus size={13} /> Add Serial Number
-            </Button>
-          </div>
-
-          {/* Common Specs */}
-          <div className="border-t pt-4 space-y-3">
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Common Specs (applied to all)</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Brand *</Label>
-                <Input value={form.brand} onChange={e => setForm(f => ({ ...f, brand: e.target.value }))} placeholder="MRF" required />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Size *</Label>
-                <Input value={form.size} onChange={e => setForm(f => ({ ...f, size: e.target.value }))} placeholder="295/80 R22.5" required />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Type *</Label>
-                <select className="w-full border rounded-md px-3 py-2 text-sm" value={form.tyreType} onChange={e => setForm(f => ({ ...f, tyreType: e.target.value as TyreType }))}>
-                  {TYRE_TYPES.map(t => <option key={t} value={t}>{TYRE_TYPE_LABELS[t]}</option>)}
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Ply Rating</Label>
-                <Input value={form.plyRating} onChange={e => setForm(f => ({ ...f, plyRating: e.target.value }))} placeholder="18PR" />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Purchase Date</Label>
-                <Input type="date" value={form.purchaseDate} onChange={e => setForm(f => ({ ...f, purchaseDate: e.target.value }))} />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Purchase Cost (₹)</Label>
-                <Input type="number" value={form.purchaseCost} onChange={e => setForm(f => ({ ...f, purchaseCost: e.target.value }))} placeholder="12000" />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Tyre Life (Years)</Label>
-                <Input type="number" value={form.tyreLifeYears} onChange={e => setForm(f => ({ ...f, tyreLifeYears: e.target.value }))} placeholder="5" />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Max Lifetime KM</Label>
-                <Input type="number" value={form.maxLifetimeKm} onChange={e => setForm(f => ({ ...f, maxLifetimeKm: e.target.value }))} placeholder="100000" />
-              </div>
-              <div className="space-y-1.5 col-span-2">
-                <Label>Notes</Label>
-                <Input value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Optional" />
-              </div>
-            </div>
-          </div>
-
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
           {/* Purchase Condition */}
-          <div className="border-t pt-4 space-y-3">
+          <div className="space-y-3">
             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Purchase Condition</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5 col-span-2">
+              <div className="space-y-1.5 col-span-full">
                 <Label>Condition at Purchase</Label>
                 <select
                   className="w-full border rounded-md px-3 py-2 text-sm"
-                  value={form.purchaseCondition}
-                  onChange={e => setForm(f => ({ ...f, purchaseCondition: e.target.value as TyrePurchaseCondition, kmAtPurchase: '', retreadCountAtPurchase: '' }))}
+                  value={common.purchaseCondition}
+                  onChange={e => setCommon(c => ({ ...c, purchaseCondition: e.target.value as TyrePurchaseCondition, kmAtPurchase: '', retreadCountAtPurchase: '' }))}
                 >
                   {PURCHASE_CONDITIONS.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
                 </select>
               </div>
-              {(form.purchaseCondition === 'SECOND_HAND' || form.purchaseCondition === 'RETREADED') && (
+              {(common.purchaseCondition === 'SECOND_HAND' || common.purchaseCondition === 'RETREADED') && (
                 <div className="space-y-1.5">
                   <Label>KM Already on Tyre</Label>
-                  <Input type="number" value={form.kmAtPurchase} onChange={e => setForm(f => ({ ...f, kmAtPurchase: e.target.value }))} placeholder="e.g. 30000" />
+                  <Input type="number" value={common.kmAtPurchase} onChange={e => setCommon(c => ({ ...c, kmAtPurchase: e.target.value }))} placeholder="e.g. 30000" />
                 </div>
               )}
-              {form.purchaseCondition === 'RETREADED' && (
+              {common.purchaseCondition === 'RETREADED' && (
                 <div className="space-y-1.5">
                   <Label>Retread Count at Purchase</Label>
-                  <Input type="number" value={form.retreadCountAtPurchase} onChange={e => setForm(f => ({ ...f, retreadCountAtPurchase: e.target.value }))} placeholder="e.g. 1" min="1" max="5" />
+                  <Input type="number" value={common.retreadCountAtPurchase} onChange={e => setCommon(c => ({ ...c, retreadCountAtPurchase: e.target.value }))} placeholder="e.g. 1" min="1" max="5" />
                 </div>
               )}
             </div>
           </div>
 
           {/* Purchase Reference */}
-          <div className="border-t pt-4 space-y-3">
+          <div className="border-t pt-5 space-y-3">
             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Purchase Reference</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label>Supplier Name</Label>
-                <Input value={form.supplierName} onChange={e => setForm(f => ({ ...f, supplierName: e.target.value }))} placeholder="e.g. MRF Tyres Ltd" />
+                <Label>Purchase Date</Label>
+                <Input type="date" value={common.purchaseDate} onChange={e => setCommon(c => ({ ...c, purchaseDate: e.target.value }))} />
               </div>
               <div className="space-y-1.5">
+                <Label>Supplier Name</Label>
+                <Input value={common.supplierName} onChange={e => setCommon(c => ({ ...c, supplierName: e.target.value }))} placeholder="e.g. MRF Tyres Ltd" />
+              </div>
+              <div className="space-y-1.5 col-span-full">
                 <Label>Invoice Number</Label>
-                <Input value={form.invoiceNumber} onChange={e => setForm(f => ({ ...f, invoiceNumber: e.target.value }))} placeholder="e.g. INV-2024-001" />
+                <Input value={common.invoiceNumber} onChange={e => setCommon(c => ({ ...c, invoiceNumber: e.target.value }))} placeholder="e.g. INV-2024-001" />
               </div>
             </div>
           </div>
+
+          {/* Tyres */}
+          <div className="border-t pt-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Tyres</p>
+              <span className="text-xs text-gray-400">{validEntries.length} tyre{validEntries.length !== 1 ? 's' : ''}</span>
+            </div>
+
+            {entries.map((entry, i) => (
+              <div key={i} className="rounded-lg border bg-gray-50/60 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-gray-600">Tyre {i + 1}</span>
+                  {entries.length > 1 && (
+                    <button type="button" onClick={() => removeEntry(i)} className="text-gray-400 hover:text-red-500">
+                      <X size={15} />
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5 col-span-full">
+                    <Label>Serial Number *</Label>
+                    <Input value={entry.serialNumber} onChange={e => updateEntry(i, { serialNumber: e.target.value })} placeholder={`e.g. TYR-${String(i + 1).padStart(3, '0')}`} className="font-mono" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Brand *</Label>
+                    <Input value={entry.brand} onChange={e => updateEntry(i, { brand: e.target.value })} placeholder="MRF" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Size *</Label>
+                    <Input value={entry.size} onChange={e => updateEntry(i, { size: e.target.value })} placeholder="295/80 R22.5" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Type *</Label>
+                    <select className="w-full border rounded-md px-3 py-2 text-sm" value={entry.tyreType} onChange={e => updateEntry(i, { tyreType: e.target.value as TyreType })}>
+                      {TYRE_TYPES.map(t => <option key={t} value={t}>{TYRE_TYPE_LABELS[t]}</option>)}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Ply Rating</Label>
+                    <Input value={entry.plyRating} onChange={e => updateEntry(i, { plyRating: e.target.value })} placeholder="18PR" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Purchase Cost (₹)</Label>
+                    <Input type="number" value={entry.purchaseCost} onChange={e => updateEntry(i, { purchaseCost: e.target.value })} placeholder="12000" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Tyre Life (Years)</Label>
+                    <Input type="number" value={entry.tyreLifeYears} onChange={e => updateEntry(i, { tyreLifeYears: e.target.value })} placeholder="5" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Max Lifetime KM</Label>
+                    <Input type="number" value={entry.maxLifetimeKm} onChange={e => updateEntry(i, { maxLifetimeKm: e.target.value })} placeholder="100000" />
+                  </div>
+                  <div className="space-y-1.5 col-span-full">
+                    <Label>Notes</Label>
+                    <Input value={entry.notes} onChange={e => updateEntry(i, { notes: e.target.value })} placeholder="Optional" />
+                  </div>
+                </div>
+              </div>
+            ))}
+
+            <Button type="button" variant="outline" size="sm" onClick={addEntry} className="gap-1.5 text-xs">
+              <Plus size={13} /> Add Tyre
+            </Button>
+          </div>
         </div>
 
-        <div className="flex gap-2 justify-end pt-3 border-t mt-2">
+        <div className="flex gap-2 justify-end px-6 py-4 border-t">
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button
             disabled={mutation.isPending || !canSubmit}
@@ -423,11 +434,11 @@ function BulkAddTyreDialog({ open, onClose }: { open: boolean; onClose: () => vo
             className="bg-feros-navy hover:bg-feros-navy/90 text-white gap-1.5"
           >
             <Layers size={14} />
-            {mutation.isPending ? 'Adding…' : `Add ${validSerials.length > 0 ? validSerials.length : ''} Tyre${validSerials.length !== 1 ? 's' : ''}`}
+            {mutation.isPending ? 'Adding…' : `Add ${validEntries.length || ''} Tyre${validEntries.length !== 1 ? 's' : ''}`}
           </Button>
         </div>
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   )
 }
 
