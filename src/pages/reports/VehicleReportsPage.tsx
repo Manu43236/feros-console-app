@@ -398,24 +398,35 @@ function DocExpiryTable({ rows, loading }: { rows: DocumentExpiryRow[]; loading:
   />
 }
 
+const MAINT_HEADERS = ['Vehicle No.', 'Vehicle Type', 'Service No.', 'Service Date', 'Completed',
+  'Service Type', 'Triggered By', 'Reported By', 'Technician', 'Reason', 'Tasks',
+  'Service Cost', 'Parts Cost', 'Spare Parts', 'Total Cost', 'Status', 'Vendor',
+  'Next Due KM', 'Raised At', 'Started At', 'Completed At', 'Duration']
+
 function MaintenanceTable({ rows, loading }: { rows: MaintenanceServiceRow[]; loading: boolean }) {
   return <ReportTable
     loading={loading}
-    headers={['Vehicle No.', 'Type', 'Service No.', 'Service Date', 'Completed', 'Type', 'Triggered By', 'Reason', 'Tasks', 'Cost', 'Status', 'Vendor', 'Next Due KM', 'Raised At', 'Started At', 'Completed At', 'Duration']}
+    headers={MAINT_HEADERS}
     rows={rows.map(r => [
       <span className="font-medium">{r.registrationNumber}</span>,
       dash(r.vehicleType), dash(r.serviceNumber), dash(r.serviceDate), dash(r.completedDate),
       <Badge label={r.serviceType} />, <Badge label={r.triggeredBy} />,
+      dash(r.reportedBy),
+      <span className="whitespace-normal max-w-[14rem] inline-block">{dash(r.technician)}</span>,
       <span className="whitespace-normal max-w-[16rem] inline-block">{dash(r.reason)}</span>,
-      r.taskCount, fmtRupee(r.totalCost), <Badge label={r.status} />,
+      r.taskCount, fmtRupee(r.serviceCost), fmtRupee(r.sparePartsCost),
+      <span className="whitespace-normal max-w-[18rem] inline-block">{dash(r.sparePartsList)}</span>,
+      <span className="font-medium">{fmtRupee(r.totalCost)}</span>, <Badge label={r.status} />,
       dash(r.vendorName),
       r.nextServiceDueOdometer != null ? `${r.nextServiceDueOdometer.toLocaleString('en-IN')} km` : '—',
       fmtDt(r.raisedAt), fmtDt(r.startedAt), fmtDt(r.completedAt),
       <span className="font-medium tabular-nums">{dash(r.durationLabel)}</span>,
     ])}
-    totals={totalsRow(17, {
-      8: sum(rows.map(r => r.taskCount)),
-      9: fmtRupee(sum(rows.map(r => r.totalCost))),
+    totals={totalsRow(MAINT_HEADERS.length, {
+      10: sum(rows.map(r => r.taskCount)),
+      11: fmtRupee(sum(rows.map(r => r.serviceCost))),
+      12: fmtRupee(sum(rows.map(r => r.sparePartsCost))),
+      14: fmtRupee(sum(rows.map(r => r.totalCost))),
     })}
   />
 }
@@ -459,6 +470,9 @@ export default function VehicleReportsPage() {
   const [ownershipFilter, setOwnershipFilter] = useState<string[]>([])
   const [iotFilter, setIotFilter] = useState('ALL')
   const [financeFilter, setFinanceFilter] = useState('ALL')
+  const [maintTrigger, setMaintTrigger] = useState<string[]>([])   // Maintenance — triggered by (breakdown/scheduled/…)
+  const [maintStatus, setMaintStatus] = useState<string[]>([])     // Maintenance — service status
+  const [maintTech, setMaintTech] = useState<string[]>([])         // Maintenance — technician
 
   function handleTabChange(key: TabKey) {
     setTab(key)
@@ -477,6 +491,9 @@ export default function VehicleReportsPage() {
     setExpiryTo('')
     setFleetView('detail')
     setSummaryTypeFilter('ALL')
+    setMaintTrigger([])
+    setMaintStatus([])
+    setMaintTech([])
   }
 
   function applyPreset(p: DatePreset) {
@@ -548,6 +565,15 @@ const fuelQuery = useQuery({
     (statusFilter === 'VALID'    && docStatus(r.daysLeft) === 'GREEN')
   )
   const docStatusLabel = (s: string) => s === 'RED' ? 'Expired' : s === 'AMBER' ? 'Expiring' : 'Valid'
+
+  // ── Maintenance & Service — client-side filters (shared by table + export) ──
+  const maintAllRows = maintenanceQuery.data?.data ?? []
+  const maintRows = maintAllRows.filter(r =>
+    inFilter(vehicleFilter, r.registrationNumber) &&
+    inFilter(maintTrigger, r.triggeredBy) &&
+    inFilter(maintStatus, r.status) &&
+    (maintTech.length === 0 || maintTech.some(t => (r.technician ?? '').split(', ').includes(t)))
+  )
 
   // ── Vehicle Master — client-side filters (shared by table + export) ──
   const vmRows = (vehicleMasterQuery.data?.data ?? []).filter(r =>
@@ -647,7 +673,35 @@ const fuelQuery = useQuery({
           await downloadTablePdf('Vehicle Document Expiry Report', `As on ${todayStr()}`, header, dataRows, `document-expiry-${todayStr()}.pdf`, totalRow)
         }
       }
-      else if (tab === 'maintenance') await reportsApi.exportMaintenanceService(startDate, endDate, format, csv(vehicleFilter))
+      else if (tab === 'maintenance') {
+        // client-side so the on-screen filters (vehicle / triggered-by / status / technician) are honored
+        const header = MAINT_HEADERS
+        const num = (n: number | null) => n != null ? n.toLocaleString('en-IN') : '0'
+        const dataRows = maintRows.map(r => [
+          r.registrationNumber, r.vehicleType ?? '—', r.serviceNumber ?? '—', r.serviceDate ?? '—', r.completedDate ?? '—',
+          r.serviceType, r.triggeredBy, r.reportedBy ?? '—', r.technician ?? '—', r.reason ?? '—', String(r.taskCount),
+          num(r.serviceCost), num(r.sparePartsCost), r.sparePartsList ?? '—', num(r.totalCost),
+          r.status, r.vendorName ?? '—',
+          r.nextServiceDueOdometer != null ? `${r.nextServiceDueOdometer.toLocaleString('en-IN')} km` : '—',
+          fmtDt(r.raisedAt), fmtDt(r.startedAt), fmtDt(r.completedAt), r.durationLabel ?? '—',
+        ])
+        const totalRow = header.map(() => '')
+        totalRow[10] = String(sum(maintRows.map(r => r.taskCount)))
+        totalRow[11] = num(sum(maintRows.map(r => r.serviceCost)))
+        totalRow[12] = num(sum(maintRows.map(r => r.sparePartsCost)))
+        totalRow[14] = num(sum(maintRows.map(r => r.totalCost)))
+        const title = `Maintenance & Service — ${startDate} to ${endDate}`
+        if (format === 'csv') {
+          const content = [['S.No', ...header], ...dataRows.map((row, i) => [i + 1, ...row]), ['Total', ...totalRow]]
+            .map(row => row.map(v => `"${v}"`).join(',')).join('\n')
+          const a = document.createElement('a')
+          a.href = URL.createObjectURL(new Blob([content], { type: 'text/csv' }))
+          a.download = `maintenance-service-${startDate}-${endDate}.csv`
+          a.click()
+        } else {
+          await downloadTablePdf(title, '', header, dataRows, `maintenance-service-${startDate}-${endDate}.pdf`, totalRow)
+        }
+      }
     } catch {
       toast.error('Export failed')
     } finally {
@@ -887,6 +941,38 @@ const fuelQuery = useQuery({
           )
         })()}
 
+        {/* Maintenance & Service — triggered-by / status / technician */}
+        {tab === 'maintenance' && (() => {
+          const techOptions = Array.from(new Set(
+            maintAllRows.flatMap(r => (r.technician ?? '').split(', ').filter(Boolean))
+          )).sort().map(v => ({ value: v, label: v }))
+          return (
+            <>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Triggered By</label>
+                <MultiSelect values={maintTrigger} onValuesChange={setMaintTrigger}
+                  options={['SCHEDULED', 'BREAKDOWN', 'ACCIDENT', 'COMPLIANCE', 'WARRANTY']
+                    .map(v => ({ value: v, label: v.charAt(0) + v.slice(1).toLowerCase() }))}
+                  placeholder="All Types" className="w-40" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Status</label>
+                <MultiSelect values={maintStatus} onValuesChange={setMaintStatus}
+                  options={[
+                    { value: 'OPEN', label: 'Open' },
+                    { value: 'IN_PROGRESS', label: 'In Progress' },
+                    { value: 'COMPLETED', label: 'Completed' },
+                  ]} placeholder="All Statuses" className="w-40" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Technician</label>
+                <MultiSelect values={maintTech} onValuesChange={setMaintTech}
+                  options={techOptions} placeholder={`All Technicians (${techOptions.length})`} className="w-48" />
+              </div>
+            </>
+          )
+        })()}
+
         {/* Document Expiry — doc-type / vehicle-type / status / due-date / days */}
         {tab === 'doc-expiry' && (() => {
           const uniq = (getter: (r: DocumentExpiryRow) => string | null) =>
@@ -1040,7 +1126,7 @@ const fuelQuery = useQuery({
         </div>
         <DocExpiryTable rows={docRows} loading={docExpiryQuery.isLoading} />
       </>}
-      {tab === 'maintenance'   && <MaintenanceTable rows={(maintenanceQuery.data?.data ?? []).filter(r => inFilter(vehicleFilter, r.registrationNumber))} loading={maintenanceQuery.isLoading} />}
+      {tab === 'maintenance'   && <MaintenanceTable rows={maintRows} loading={maintenanceQuery.isLoading} />}
     </div>
   )
 }

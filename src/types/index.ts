@@ -2177,7 +2177,12 @@ export interface MaintenanceServiceRow {
   serviceType: string
   triggeredBy: string
   reason: string | null
+  reportedBy: string | null
+  technician: string | null
   taskCount: number
+  serviceCost: number | null
+  sparePartsCost: number | null
+  sparePartsList: string | null
   totalCost: number | null
   status: string
   vendorName: string | null
