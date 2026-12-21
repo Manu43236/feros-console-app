@@ -228,7 +228,7 @@ function ClientSummaryTable({ rows, loading }: { rows: ClientTripSummaryRow[]; l
   return <ReportTable
     loading={loading}
     headers={['Client', 'Total Trips', 'Completed', 'In Transit', 'Cancelled',
-      'Invoices Completed', 'Invoices Pending',
+      'Invoices Pending',
       'Total Alloc. Wt', 'Total Loaded Wt', 'Total Delivered Wt']}
     rows={rows.map(r => [
       <span className="font-medium">{r.clientName}</span>,
@@ -236,7 +236,6 @@ function ClientSummaryTable({ rows, loading }: { rows: ClientTripSummaryRow[]; l
       <span className="text-green-700 font-medium">{r.completedTrips}</span>,
       <span className={r.inTransitTrips > 0 ? 'text-amber-600 font-medium' : 'text-gray-400'}>{r.inTransitTrips}</span>,
       <span className={r.cancelledTrips > 0 ? 'text-red-600 font-medium' : 'text-gray-400'}>{r.cancelledTrips}</span>,
-      <span className="text-green-700 font-medium">{r.completedInvoiceCount}</span>,
       <span className={r.pendingInvoiceCount > 0 ? 'text-amber-600 font-medium' : 'text-gray-400'}>{r.pendingInvoiceCount}</span>,
       dash(r.totalAllocatedWeight),
       dash(r.totalLoadedWeight),
@@ -248,7 +247,6 @@ function ClientSummaryTable({ rows, loading }: { rows: ClientTripSummaryRow[]; l
       sumN(rows.map(r => r.completedTrips)),
       sumN(rows.map(r => r.inTransitTrips)),
       sumN(rows.map(r => r.cancelledTrips)),
-      sumN(rows.map(r => r.completedInvoiceCount)),
       sumN(rows.map(r => r.pendingInvoiceCount)),
       fmtWt(sumN(rows.map(r => Number(r.totalAllocatedWeight ?? 0)))),
       fmtWt(sumN(rows.map(r => Number(r.totalLoadedWeight ?? 0)))),
@@ -453,16 +451,16 @@ export default function TripReportsPage() {
         await reportsApi.exportVehicleTripSummary(startDate, endDate, format)
       } else if (tab === 'client-summary') {
         const rows = filteredClientSummaryRows
-        const headers = ['Client', 'Total Trips', 'Completed', 'In Transit', 'Cancelled', 'Invoices Completed', 'Invoices Pending', 'Total Alloc. Wt', 'Total Loaded Wt', 'Total Delivered Wt']
+        const headers = ['Client', 'Total Trips', 'Completed', 'In Transit', 'Cancelled', 'Invoices Pending', 'Total Alloc. Wt', 'Total Loaded Wt', 'Total Delivered Wt']
         const csvRows = rows.map(r => [
           r.clientName, r.totalTrips, r.completedTrips, r.inTransitTrips, r.cancelledTrips,
-          r.completedInvoiceCount, r.pendingInvoiceCount,
+          r.pendingInvoiceCount,
           r.totalAllocatedWeight ?? 0, r.totalLoadedWeight ?? 0, r.totalDeliveredWeight ?? 0,
         ])
         const totalRow = ['Total',
           sumN(rows.map(r => r.totalTrips)), sumN(rows.map(r => r.completedTrips)),
           sumN(rows.map(r => r.inTransitTrips)), sumN(rows.map(r => r.cancelledTrips)),
-          sumN(rows.map(r => r.completedInvoiceCount)), sumN(rows.map(r => r.pendingInvoiceCount)),
+          sumN(rows.map(r => r.pendingInvoiceCount)),
           sumN(rows.map(r => Number(r.totalAllocatedWeight ?? 0))),
           sumN(rows.map(r => Number(r.totalLoadedWeight ?? 0))),
           sumN(rows.map(r => Number(r.totalDeliveredWeight ?? 0))),
