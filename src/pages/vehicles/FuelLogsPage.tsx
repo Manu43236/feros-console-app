@@ -256,12 +256,12 @@ function FuelLogDialog({
 
   return (
     <Sheet open={open} onOpenChange={v => !v && onClose()}>
-      <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
+      <SheetContent className="w-full sm:max-w-lg">
         <SheetHeader>
           <SheetTitle>{editing ? 'Edit Fuel Log' : 'Add Fuel Log'}</SheetTitle>
         </SheetHeader>
 
-        <div className="space-y-4 pt-1">
+        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
           {/* Vehicle */}
           <div>
             <Label>Vehicle *</Label>
@@ -414,7 +414,7 @@ function FuelLogDialog({
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 pt-4 border-t">
+        <div className="flex justify-end gap-2 px-6 py-4 border-t shrink-0">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button disabled={mutation.isPending} onClick={submit}>
             {mutation.isPending ? 'Saving…' : editing ? 'Update' : 'Add Fuel Log'}
