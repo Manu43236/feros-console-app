@@ -473,6 +473,8 @@ export default function VehicleReportsPage() {
   const [maintTrigger, setMaintTrigger] = useState<string[]>([])   // Maintenance — triggered by (breakdown/scheduled/…)
   const [maintStatus, setMaintStatus] = useState<string[]>([])     // Maintenance — service status
   const [maintTech, setMaintTech] = useState<string[]>([])         // Maintenance — technician
+  const [bdStatus, setBdStatus] = useState<string[]>([])           // Breakdowns — status (multi)
+  const [bdType, setBdType] = useState<string[]>([])               // Breakdowns — type (multi)
 
   function handleTabChange(key: TabKey) {
     setTab(key)
@@ -494,6 +496,8 @@ export default function VehicleReportsPage() {
     setMaintTrigger([])
     setMaintStatus([])
     setMaintTech([])
+    setBdStatus([])
+    setBdType([])
   }
 
   function applyPreset(p: DatePreset) {
@@ -651,7 +655,7 @@ const fuelQuery = useQuery({
         }
       }
       else if (tab === 'fuel-mileage') await reportsApi.exportFuelMileage(startDate, endDate, format, csv(vehicleFilter))
-      else if (tab === 'breakdowns') await reportsApi.exportBreakdowns(startDate, endDate, format, csv(vehicleFilter), statusFilter === 'ALL' ? undefined : statusFilter)
+      else if (tab === 'breakdowns') await reportsApi.exportBreakdowns(startDate, endDate, format, csv(vehicleFilter), csv(bdStatus), csv(bdType))
       else if (tab === 'doc-expiry') {
         const header = ['Vehicle No.', 'Vehicle Type', 'Document', 'Doc No.', 'Issue Date', 'Expiry Date', 'Issuer', 'Renewal Cost', 'Days Left', 'Status']
         const dataRows = docRows.map(r => [
@@ -880,7 +884,7 @@ const fuelQuery = useQuery({
         {tab !== 'vehicle-master' && tab !== 'fleet-status' && (() => {
           const allRows: { registrationNumber: string }[] =
             tab === 'fuel-mileage' ? (fuelQuery.data?.data ?? []) :
-            tab === 'breakdowns'   ? (breakdownQuery.data?.data ?? []).filter(r => statusFilter === 'ALL' || r.status === statusFilter) :
+            tab === 'breakdowns'   ? (breakdownQuery.data?.data ?? []).filter(r => inFilter(bdStatus, r.status) && inFilter(bdType, r.breakdownType)) :
             tab === 'doc-expiry'   ? (docExpiryQuery.data?.data ?? []) :
             (maintenanceQuery.data?.data ?? [])
           const vehicles = Array.from(new Set(allRows.map(r => r.registrationNumber))).sort()
@@ -897,19 +901,30 @@ const fuelQuery = useQuery({
                   className="w-52"
                 />
               </div>
-              {tab === 'breakdowns' && (
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Status</label>
-                  <SearchableSelect value={statusFilter} onValueChange={setStatusFilter}
-                    options={[
-                      { value: 'ALL', label: 'All' },
-                      { value: 'REPORTED', label: 'Reported' },
-                      { value: 'IN_REPAIR', label: 'In Repair' },
-                      { value: 'RESOLVED', label: 'Resolved' },
-                      { value: 'VEHICLE_REPLACED', label: 'Vehicle Replaced' },
-                    ]} showSearch={false} className="w-40" />
-                </div>
-              )}
+              {tab === 'breakdowns' && (() => {
+                const bdTypeOptions = Array.from(new Set(
+                  (breakdownQuery.data?.data ?? []).map(r => r.breakdownType).filter(Boolean)
+                )).sort().map(v => ({ value: v, label: v }))
+                return (
+                  <>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 mb-1">Status</label>
+                      <MultiSelect values={bdStatus} onValuesChange={setBdStatus}
+                        options={[
+                          { value: 'REPORTED', label: 'Reported' },
+                          { value: 'IN_REPAIR', label: 'In Repair' },
+                          { value: 'RESOLVED', label: 'Resolved' },
+                          { value: 'VEHICLE_REPLACED', label: 'Vehicle Replaced' },
+                        ]} placeholder="All Statuses" className="w-44" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 mb-1">Type</label>
+                      <MultiSelect values={bdType} onValuesChange={setBdType}
+                        options={bdTypeOptions} placeholder="All Types" className="w-40" />
+                    </div>
+                  </>
+                )
+              })()}
             </>
           )
         })()}
@@ -1081,7 +1096,7 @@ const fuelQuery = useQuery({
         typeFilter={summaryTypeFilter}
       />}
 {tab === 'fuel-mileage'  && <FuelMileageTable rows={(fuelQuery.data?.data ?? []).filter(r => inFilter(vehicleFilter, r.registrationNumber))}        loading={fuelQuery.isLoading} />}
-      {tab === 'breakdowns'    && <BreakdownsTable  rows={(breakdownQuery.data?.data ?? []).filter(r => inFilter(vehicleFilter, r.registrationNumber) && (statusFilter === 'ALL' || r.status === statusFilter))}   loading={breakdownQuery.isLoading} />}
+      {tab === 'breakdowns'    && <BreakdownsTable  rows={(breakdownQuery.data?.data ?? []).filter(r => inFilter(vehicleFilter, r.registrationNumber) && inFilter(bdStatus, r.status) && inFilter(bdType, r.breakdownType))}   loading={breakdownQuery.isLoading} />}
       {tab === 'doc-expiry'    && <>
         <div className="flex flex-wrap gap-2 mb-3">
           {([
