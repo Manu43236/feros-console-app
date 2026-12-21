@@ -141,7 +141,10 @@ function FuelLogDialog({
   const selectedVehicle = vehicles.find(v => String(v.id) === form.vehicleId)
   const tankCapacity     = selectedVehicle?.fuelTankCapacity ? Number(selectedVehicle.fuelTankCapacity) : null
   const currentFuel      = selectedVehicle?.currentFuelLevel  ? Number(selectedVehicle.currentFuelLevel)  : 0
-  const maxFillable      = tankCapacity != null ? tankCapacity - currentFuel : null
+  // Max fillable is capacity minus what the user says is actually in the tank now (editable
+  // "remaining before fill"), not the stale stored level — fuel isn't drawn down between fills.
+  const remainingBefore  = form.fuelLevelBeforeFill !== '' ? Number(form.fuelLevelBeforeFill) : currentFuel
+  const maxFillable      = tankCapacity != null ? tankCapacity - remainingBefore : null
 
   // When vehicle changes: auto-fill odometer
   function handleVehicleChange(vehicleId: string) {
@@ -179,7 +182,7 @@ function FuelLogDialog({
     const l = parseFloat(value)
     if (isNaN(l)) return null
     if (tankCapacity != null && l > tankCapacity) return `Cannot exceed tank capacity (${tankCapacity} L)`
-    if (maxFillable != null && l > maxFillable) return `Tank already has ${currentFuel} L — max fillable is ${maxFillable.toFixed(1)} L`
+    if (maxFillable != null && l > maxFillable) return `Tank already has ${remainingBefore} L — max fillable is ${maxFillable.toFixed(1)} L`
     return null
   }
   const litresError = validateLitres(form.litresFilled)
@@ -270,7 +273,7 @@ function FuelLogDialog({
             />
             {tankCapacity != null && (
               <p className="text-xs text-blue-600 mt-1">
-                Tank: {tankCapacity} L · Current: {currentFuel} L · Max fillable: <strong>{maxFillable?.toFixed(1)} L</strong>
+                Tank: {tankCapacity} L · Remaining now: {remainingBefore} L · Max fillable: <strong>{maxFillable?.toFixed(1)} L</strong>
               </p>
             )}
           </div>
