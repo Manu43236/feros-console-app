@@ -853,7 +853,7 @@ const fuelQuery = useQuery({
         {tab !== 'vehicle-master' && tab !== 'fleet-status' && (() => {
           const allRows: { registrationNumber: string }[] =
             tab === 'fuel-mileage' ? (fuelQuery.data?.data ?? []) :
-            tab === 'breakdowns'   ? (breakdownQuery.data?.data ?? []) :
+            tab === 'breakdowns'   ? (breakdownQuery.data?.data ?? []).filter(r => statusFilter === 'ALL' || r.status === statusFilter) :
             tab === 'doc-expiry'   ? (docExpiryQuery.data?.data ?? []) :
             (maintenanceQuery.data?.data ?? [])
           const vehicles = Array.from(new Set(allRows.map(r => r.registrationNumber))).sort()
