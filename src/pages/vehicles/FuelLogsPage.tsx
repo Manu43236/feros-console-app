@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -254,11 +255,11 @@ function FuelLogDialog({
   ]
 
   return (
-    <Dialog open={open} onOpenChange={v => !v && onClose()}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{editing ? 'Edit Fuel Log' : 'Add Fuel Log'}</DialogTitle>
-        </DialogHeader>
+    <Sheet open={open} onOpenChange={v => !v && onClose()}>
+      <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
+        <SheetHeader>
+          <SheetTitle>{editing ? 'Edit Fuel Log' : 'Add Fuel Log'}</SheetTitle>
+        </SheetHeader>
 
         <div className="space-y-4 pt-1">
           {/* Vehicle */}
@@ -419,8 +420,8 @@ function FuelLogDialog({
             {mutation.isPending ? 'Saving…' : editing ? 'Update' : 'Add Fuel Log'}
           </Button>
         </div>
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   )
 }
 
