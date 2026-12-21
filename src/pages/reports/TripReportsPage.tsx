@@ -50,10 +50,11 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 // ── Generic table ──────────────────────────────────────────────────────────────
-function ReportTable({ headers, rows, loading }: {
+function ReportTable({ headers, rows, loading, totals }: {
   headers: string[]
   rows: React.ReactNode[][]
   loading: boolean
+  totals?: React.ReactNode[]   // one cell per header; rendered as a bold footer row
 }) {
   if (loading) return <div className="text-center py-16 text-gray-400 text-sm"><Spinner /></div>
   if (rows.length === 0) return (
@@ -83,6 +84,16 @@ function ReportTable({ headers, rows, loading }: {
               </tr>
             ))}
           </tbody>
+          {totals && (
+            <tfoot>
+              <tr className="bg-slate-100 font-semibold text-gray-900 border-t-2 border-slate-300">
+                <td className="px-4 py-2.5 whitespace-nowrap">Total</td>
+                {totals.map((cell, j) => (
+                  <td key={j} className="px-4 py-2.5 whitespace-nowrap">{cell}</td>
+                ))}
+              </tr>
+            </tfoot>
+          )}
         </table>
         <div className="px-4 py-2 border-t bg-gray-50 text-xs text-gray-500">
           {rows.length} record{rows.length !== 1 ? 's' : ''}
@@ -231,8 +242,23 @@ function ClientSummaryTable({ rows, loading }: { rows: ClientTripSummaryRow[]; l
       dash(r.totalLoadedWeight),
       dash(r.totalDeliveredWeight),
     ])}
+    totals={rows.length === 0 ? undefined : [
+      <span className="text-gray-500">{rows.length} client{rows.length !== 1 ? 's' : ''}</span>,
+      sumN(rows.map(r => r.totalTrips)),
+      sumN(rows.map(r => r.completedTrips)),
+      sumN(rows.map(r => r.inTransitTrips)),
+      sumN(rows.map(r => r.cancelledTrips)),
+      sumN(rows.map(r => r.completedInvoiceCount)),
+      sumN(rows.map(r => r.pendingInvoiceCount)),
+      fmtWt(sumN(rows.map(r => Number(r.totalAllocatedWeight ?? 0)))),
+      fmtWt(sumN(rows.map(r => Number(r.totalLoadedWeight ?? 0)))),
+      fmtWt(sumN(rows.map(r => Number(r.totalDeliveredWeight ?? 0)))),
+    ]}
   />
 }
+
+const sumN = (xs: number[]) => xs.reduce((a, b) => a + (b || 0), 0)
+const fmtWt = (n: number) => n ? n.toLocaleString('en-IN', { maximumFractionDigits: 3 }) : '—'
 
 function fmtDuration(hours: number | null) {
   if (hours == null) return '—'
@@ -433,11 +459,19 @@ export default function TripReportsPage() {
           r.completedInvoiceCount, r.pendingInvoiceCount,
           r.totalAllocatedWeight ?? 0, r.totalLoadedWeight ?? 0, r.totalDeliveredWeight ?? 0,
         ])
+        const totalRow = ['Total',
+          sumN(rows.map(r => r.totalTrips)), sumN(rows.map(r => r.completedTrips)),
+          sumN(rows.map(r => r.inTransitTrips)), sumN(rows.map(r => r.cancelledTrips)),
+          sumN(rows.map(r => r.completedInvoiceCount)), sumN(rows.map(r => r.pendingInvoiceCount)),
+          sumN(rows.map(r => Number(r.totalAllocatedWeight ?? 0))),
+          sumN(rows.map(r => Number(r.totalLoadedWeight ?? 0))),
+          sumN(rows.map(r => Number(r.totalDeliveredWeight ?? 0))),
+        ].map(String)
         const scopeLabel = csScope === 'ALL' ? 'All Trips' : csScope === 'INTRA_STATE' ? 'Local' : 'Out-station'
         if (format === 'csv') {
-          triggerCsvDownload(headers, csvRows, `client-trip-summary-${startDate}-${endDate}.csv`)
+          triggerCsvDownload(headers, [...csvRows, totalRow], `client-trip-summary-${startDate}-${endDate}.csv`)
         } else {
-          await downloadTablePdf('Client Trip Summary', `${startDate} to ${endDate} · ${scopeLabel} · ${rows.length} clients`, headers, csvRows.map(r => r.map(String)), `client-trip-summary-${startDate}-${endDate}.pdf`)
+          await downloadTablePdf('Client Trip Summary', `${startDate} to ${endDate} · ${scopeLabel} · ${rows.length} clients`, headers, csvRows.map(r => r.map(String)), `client-trip-summary-${startDate}-${endDate}.pdf`, totalRow)
         }
       } else if (tab === 'trip-summary') {
         const rows = filteredTripSummaryRows
