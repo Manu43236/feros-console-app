@@ -415,7 +415,10 @@ function MaintenanceTable({ rows, loading }: { rows: MaintenanceServiceRow[]; lo
       <span className="whitespace-normal max-w-[14rem] inline-block">{dash(r.technician)}</span>,
       <span className="whitespace-normal max-w-[16rem] inline-block">{dash(r.reason)}</span>,
       r.taskCount, fmtRupee(r.serviceCost), fmtRupee(r.sparePartsCost),
-      <span className="whitespace-normal max-w-[18rem] inline-block">{dash(r.sparePartsList)}</span>,
+      r.sparePartsList
+        ? <div className="space-y-0.5">{r.sparePartsList.split(', ').map((p, i) => (
+            <div key={i} className="whitespace-nowrap">{p}</div>))}</div>
+        : '—',
       <span className="font-medium">{fmtRupee(r.totalCost)}</span>, <Badge label={r.status} />,
       dash(r.vendorName),
       r.nextServiceDueOdometer != null ? `${r.nextServiceDueOdometer.toLocaleString('en-IN')} km` : '—',
