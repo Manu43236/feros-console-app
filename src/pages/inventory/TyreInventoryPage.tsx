@@ -296,6 +296,7 @@ function BulkAddTyreDialog({ open, onClose }: { open: boolean; onClose: () => vo
 
   const validEntries = entries.filter(e => e.serialNumber.trim() && e.brand && e.size)
   const canSubmit = validEntries.length === entries.filter(e => e.serialNumber.trim()).length && validEntries.length > 0
+  const totalPurchase = entries.reduce((sum, e) => sum + (Number(e.purchaseCost) || 0), 0)
 
   function updateEntry(i: number, patch: Partial<BulkTyreEntry>) {
     setEntries(es => es.map((e, idx) => idx === i ? { ...e, ...patch } : e))
@@ -426,7 +427,11 @@ function BulkAddTyreDialog({ open, onClose }: { open: boolean; onClose: () => vo
           </div>
         </div>
 
-        <div className="flex gap-2 justify-end px-6 py-4 border-t">
+        <div className="flex items-center gap-2 px-6 py-4 border-t">
+          <div className="mr-auto text-sm">
+            <span className="text-gray-500">Total Purchase: </span>
+            <span className="font-semibold text-feros-navy">₹{totalPurchase.toLocaleString('en-IN')}</span>
+          </div>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
           <Button
             disabled={mutation.isPending || !canSubmit}
