@@ -673,35 +673,8 @@ const fuelQuery = useQuery({
           await downloadTablePdf('Vehicle Document Expiry Report', `As on ${todayStr()}`, header, dataRows, `document-expiry-${todayStr()}.pdf`, totalRow)
         }
       }
-      else if (tab === 'maintenance') {
-        // client-side so the on-screen filters (vehicle / triggered-by / status / technician) are honored
-        const header = MAINT_HEADERS
-        const num = (n: number | null) => n != null ? n.toLocaleString('en-IN') : '0'
-        const dataRows = maintRows.map(r => [
-          r.registrationNumber, r.vehicleType ?? '—', r.serviceNumber ?? '—', r.serviceDate ?? '—', r.completedDate ?? '—',
-          r.serviceType, r.triggeredBy, r.reportedBy ?? '—', r.technician ?? '—', r.reason ?? '—', String(r.taskCount),
-          num(r.serviceCost), num(r.sparePartsCost), r.sparePartsList ?? '—', num(r.totalCost),
-          r.status, r.vendorName ?? '—',
-          r.nextServiceDueOdometer != null ? `${r.nextServiceDueOdometer.toLocaleString('en-IN')} km` : '—',
-          fmtDt(r.raisedAt), fmtDt(r.startedAt), fmtDt(r.completedAt), r.durationLabel ?? '—',
-        ])
-        const totalRow = header.map(() => '')
-        totalRow[10] = String(sum(maintRows.map(r => r.taskCount)))
-        totalRow[11] = num(sum(maintRows.map(r => r.serviceCost)))
-        totalRow[12] = num(sum(maintRows.map(r => r.sparePartsCost)))
-        totalRow[14] = num(sum(maintRows.map(r => r.totalCost)))
-        const title = `Maintenance & Service — ${startDate} to ${endDate}`
-        if (format === 'csv') {
-          const content = [['S.No', ...header], ...dataRows.map((row, i) => [i + 1, ...row]), ['Total', ...totalRow]]
-            .map(row => row.map(v => `"${v}"`).join(',')).join('\n')
-          const a = document.createElement('a')
-          a.href = URL.createObjectURL(new Blob([content], { type: 'text/csv' }))
-          a.download = `maintenance-service-${startDate}-${endDate}.csv`
-          a.click()
-        } else {
-          await downloadTablePdf(title, '', header, dataRows, `maintenance-service-${startDate}-${endDate}.pdf`, totalRow)
-        }
-      }
+      else if (tab === 'maintenance') await reportsApi.exportMaintenanceService(
+        startDate, endDate, format, csv(vehicleFilter), csv(maintTrigger), csv(maintStatus), csv(maintTech))
     } catch {
       toast.error('Export failed')
     } finally {

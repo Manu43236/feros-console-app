@@ -264,9 +264,10 @@ export const reportsApi = {
       params: { startDate, endDate },
     }).then(r => r.data),
 
-  exportMaintenanceService: async (startDate: string, endDate: string, format: 'csv' | 'pdf', vehicle?: string) => {
+  exportMaintenanceService: async (startDate: string, endDate: string, format: 'csv' | 'pdf',
+    vehicle?: string, triggeredBy?: string, status?: string, technician?: string) => {
     const res = await apiClient.get('/reports/vehicles/maintenance-service/export', {
-      params: { startDate, endDate, format, vehicle }, responseType: 'blob',
+      params: { startDate, endDate, format, vehicle, triggeredBy, status, technician }, responseType: 'blob',
     })
     triggerDownload(res.data as Blob, `maintenance-service-${startDate}-${endDate}.${format}`)
   },
