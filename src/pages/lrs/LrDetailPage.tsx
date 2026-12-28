@@ -448,13 +448,15 @@ function ChargesTab({ lrId, charges, canDelete }: { lrId: number; charges: LrCha
 }
 
 // ─── Edit LR Dialog ────────────────────────────────────────────────────────
-function EditLrDialog({ lrId, lrStatus, unit, currentRemarks, currentLoadedWeight, currentDeliveredWeight, currentEwayBillNumber, currentEwayBillDate, currentEwayBillValidUpto, open, onClose, isSuperAdmin }: {
+function EditLrDialog({ lrId, lrStatus, unit, currentRemarks, currentLoadedWeight, currentDeliveredWeight, currentLoadedAt, currentDeliveredAt, currentEwayBillNumber, currentEwayBillDate, currentEwayBillValidUpto, open, onClose, isSuperAdmin }: {
   lrId: number
   lrStatus: LrStatus
   unit: string
   currentRemarks?: string
   currentLoadedWeight?: number
   currentDeliveredWeight?: number
+  currentLoadedAt?: string
+  currentDeliveredAt?: string
   currentEwayBillNumber?: string
   currentEwayBillDate?: string
   currentEwayBillValidUpto?: string
@@ -466,6 +468,8 @@ function EditLrDialog({ lrId, lrStatus, unit, currentRemarks, currentLoadedWeigh
   const [remarks, setRemarks]               = useState(currentRemarks ?? '')
   const [loadedWeight, setLoadedWeight]     = useState(currentLoadedWeight?.toString() ?? '')
   const [deliveredWeight, setDeliveredWeight] = useState(currentDeliveredWeight?.toString() ?? '')
+  const [loadedAt, setLoadedAt]             = useState(currentLoadedAt?.slice(0, 16) ?? '')
+  const [deliveredAt, setDeliveredAt]       = useState(currentDeliveredAt?.slice(0, 16) ?? '')
   const [ewayBillNumber, setEwayBillNumber] = useState(currentEwayBillNumber ?? '')
   const [ewayBillDate, setEwayBillDate]     = useState(currentEwayBillDate ?? '')
   const [ewayBillValidUpto, setEwayBillValidUpto] = useState(currentEwayBillValidUpto ?? '')
@@ -478,6 +482,9 @@ function EditLrDialog({ lrId, lrStatus, unit, currentRemarks, currentLoadedWeigh
       const payload: Record<string, unknown> = { remarks: remarks || undefined }
       if (canEditLoaded && loadedWeight)       payload.loadedWeight      = parseFloat(loadedWeight)
       if (canEditDelivered && deliveredWeight) payload.deliveredWeight   = parseFloat(deliveredWeight)
+      // Super admin may correct the captured timestamps too
+      if (isSuperAdmin && loadedAt)    payload.loadedAt    = loadedAt + ':00'
+      if (isSuperAdmin && deliveredAt) payload.deliveredAt = deliveredAt + ':00'
       if (ewayBillNumber)    payload.ewayBillNumber    = ewayBillNumber
       if (ewayBillDate)      payload.ewayBillDate      = ewayBillDate
       if (ewayBillValidUpto) payload.ewayBillValidUpto = ewayBillValidUpto
@@ -505,6 +512,12 @@ function EditLrDialog({ lrId, lrStatus, unit, currentRemarks, currentLoadedWeigh
               <p className="text-xs text-gray-400 mt-1">Current: {currentLoadedWeight ?? '—'} {unit}</p>
             </div>
           )}
+          {isSuperAdmin && (
+            <div>
+              <Label>Loaded At</Label>
+              <Input type="datetime-local" value={loadedAt} onChange={e => setLoadedAt(e.target.value)} className="mt-1" />
+            </div>
+          )}
           {canEditDelivered && (
             <div>
               <Label>Correct Delivered Quantity ({unit})</Label>
@@ -516,6 +529,12 @@ function EditLrDialog({ lrId, lrStatus, unit, currentRemarks, currentLoadedWeigh
                 className="mt-1"
               />
               <p className="text-xs text-gray-400 mt-1">Current: {currentDeliveredWeight ?? '—'} {unit} · Cannot exceed loaded quantity</p>
+            </div>
+          )}
+          {isSuperAdmin && (
+            <div>
+              <Label>Delivered At</Label>
+              <Input type="datetime-local" value={deliveredAt} onChange={e => setDeliveredAt(e.target.value)} className="mt-1" />
             </div>
           )}
           <div className="border-t pt-3">
@@ -1040,7 +1059,7 @@ export function LrDetailPage() {
       <MarkDeliveredDialog  lrId={id} startOdometer={lr?.startOdometer} unit={unit} open={dialog === 'deliver'}   onClose={() => setDialog(null)} />
       <AddCheckpostDialog   lrId={id} open={dialog === 'checkpost'} onClose={() => setDialog(null)} />
       <AddChargeDialog      lrId={id} open={dialog === 'charge'}    onClose={() => setDialog(null)} />
-      <EditLrDialog         lrId={id} lrStatus={lr.lrStatus} unit={unit} currentRemarks={lr.remarks} currentLoadedWeight={lr.loadedWeight} currentDeliveredWeight={lr.deliveredWeight} currentEwayBillNumber={lr.ewayBillNumber} currentEwayBillDate={lr.ewayBillDate} currentEwayBillValidUpto={lr.ewayBillValidUpto} open={dialog === 'edit'} onClose={() => setDialog(null)} isSuperAdmin={isSuperAdmin} />
+      <EditLrDialog         lrId={id} lrStatus={lr.lrStatus} unit={unit} currentRemarks={lr.remarks} currentLoadedWeight={lr.loadedWeight} currentDeliveredWeight={lr.deliveredWeight} currentLoadedAt={lr.loadedAt} currentDeliveredAt={lr.deliveredAt} currentEwayBillNumber={lr.ewayBillNumber} currentEwayBillDate={lr.ewayBillDate} currentEwayBillValidUpto={lr.ewayBillValidUpto} open={dialog === 'edit'} onClose={() => setDialog(null)} isSuperAdmin={isSuperAdmin} />
       <CancelLrDialog       lrId={id} open={dialog === 'cancel'}    onClose={() => setDialog(null)} />
     </div>
   )
