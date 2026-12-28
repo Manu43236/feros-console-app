@@ -448,11 +448,12 @@ function ChargesTab({ lrId, charges, canDelete }: { lrId: number; charges: LrCha
 }
 
 // ─── Edit LR Dialog ────────────────────────────────────────────────────────
-function EditLrDialog({ lrId, lrStatus, unit, currentRemarks, currentLoadedWeight, currentDeliveredWeight, currentLoadedAt, currentDeliveredAt, currentEwayBillNumber, currentEwayBillDate, currentEwayBillValidUpto, open, onClose, isSuperAdmin }: {
+function EditLrDialog({ lrId, lrStatus, unit, currentRemarks, currentLrDate, currentLoadedWeight, currentDeliveredWeight, currentLoadedAt, currentDeliveredAt, currentEwayBillNumber, currentEwayBillDate, currentEwayBillValidUpto, open, onClose, isSuperAdmin }: {
   lrId: number
   lrStatus: LrStatus
   unit: string
   currentRemarks?: string
+  currentLrDate?: string
   currentLoadedWeight?: number
   currentDeliveredWeight?: number
   currentLoadedAt?: string
@@ -466,6 +467,7 @@ function EditLrDialog({ lrId, lrStatus, unit, currentRemarks, currentLoadedWeigh
 }) {
   const qc = useQueryClient()
   const [remarks, setRemarks]               = useState(currentRemarks ?? '')
+  const [lrDate, setLrDate]                 = useState(currentLrDate?.slice(0, 10) ?? '')
   const [loadedWeight, setLoadedWeight]     = useState(currentLoadedWeight?.toString() ?? '')
   const [deliveredWeight, setDeliveredWeight] = useState(currentDeliveredWeight?.toString() ?? '')
   const [loadedAt, setLoadedAt]             = useState(currentLoadedAt?.slice(0, 16) ?? '')
@@ -480,6 +482,7 @@ function EditLrDialog({ lrId, lrStatus, unit, currentRemarks, currentLoadedWeigh
   const mutation = useMutation({
     mutationFn: () => {
       const payload: Record<string, unknown> = { remarks: remarks || undefined }
+      if (isSuperAdmin && lrDate) payload.lrDate = lrDate
       if (canEditLoaded && loadedWeight)       payload.loadedWeight      = parseFloat(loadedWeight)
       if (canEditDelivered && deliveredWeight) payload.deliveredWeight   = parseFloat(deliveredWeight)
       // Super admin may correct the captured timestamps too
@@ -499,6 +502,12 @@ function EditLrDialog({ lrId, lrStatus, unit, currentRemarks, currentLoadedWeigh
       <DialogContent className="max-w-sm">
         <DialogHeader><DialogTitle>Edit LR</DialogTitle></DialogHeader>
         <div className="space-y-4 pt-2">
+          {isSuperAdmin && (
+            <div>
+              <Label>LR Date</Label>
+              <Input type="date" value={lrDate} onChange={e => setLrDate(e.target.value)} className="mt-1" />
+            </div>
+          )}
           {canEditLoaded && (
             <div>
               <Label>Correct Loaded Quantity ({unit})</Label>
@@ -1059,7 +1068,7 @@ export function LrDetailPage() {
       <MarkDeliveredDialog  lrId={id} startOdometer={lr?.startOdometer} unit={unit} open={dialog === 'deliver'}   onClose={() => setDialog(null)} />
       <AddCheckpostDialog   lrId={id} open={dialog === 'checkpost'} onClose={() => setDialog(null)} />
       <AddChargeDialog      lrId={id} open={dialog === 'charge'}    onClose={() => setDialog(null)} />
-      <EditLrDialog         lrId={id} lrStatus={lr.lrStatus} unit={unit} currentRemarks={lr.remarks} currentLoadedWeight={lr.loadedWeight} currentDeliveredWeight={lr.deliveredWeight} currentLoadedAt={lr.loadedAt} currentDeliveredAt={lr.deliveredAt} currentEwayBillNumber={lr.ewayBillNumber} currentEwayBillDate={lr.ewayBillDate} currentEwayBillValidUpto={lr.ewayBillValidUpto} open={dialog === 'edit'} onClose={() => setDialog(null)} isSuperAdmin={isSuperAdmin} />
+      <EditLrDialog         lrId={id} lrStatus={lr.lrStatus} unit={unit} currentRemarks={lr.remarks} currentLrDate={lr.lrDate} currentLoadedWeight={lr.loadedWeight} currentDeliveredWeight={lr.deliveredWeight} currentLoadedAt={lr.loadedAt} currentDeliveredAt={lr.deliveredAt} currentEwayBillNumber={lr.ewayBillNumber} currentEwayBillDate={lr.ewayBillDate} currentEwayBillValidUpto={lr.ewayBillValidUpto} open={dialog === 'edit'} onClose={() => setDialog(null)} isSuperAdmin={isSuperAdmin} />
       <CancelLrDialog       lrId={id} open={dialog === 'cancel'}    onClose={() => setDialog(null)} />
     </div>
   )
