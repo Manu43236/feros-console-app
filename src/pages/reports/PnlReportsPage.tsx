@@ -306,17 +306,17 @@ export default function PnlReportsPage() {
       ) : summary && (
         <div className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-            <SummaryCard label="Total Invoiced"   value={fmt(summary.totalInvoiced)}
-              sub="LRs in period" color="bg-blue-50 border-blue-100" />
+            <SummaryCard label="Actual Income"    value={fmt(summary.totalInvoiced)}
+              sub="Delivered freight in period" color="bg-blue-50 border-blue-100" />
             <SummaryCard label="Total Collected"  value={fmt(summary.totalCollected)}
-              sub="Payments on those invoices" color="bg-emerald-50 border-emerald-100" />
+              sub="Payments received" color="bg-emerald-50 border-emerald-100" />
             <SummaryCard label="Balance Due"      value={fmt(summary.balanceDue)}
-              sub="Invoiced − Collected" color="bg-amber-50 border-amber-100" />
+              sub="Income − Collected" color="bg-amber-50 border-amber-100" />
             <SummaryCard label="Gross P&L"        value={fmt(summary.grossPnl)}
-              sub="Invoiced − Trip Exp"
+              sub="Income − Trip Exp"
               color={summary.grossPnl >= 0 ? 'bg-emerald-50 border-emerald-100' : 'bg-red-50 border-red-100'} />
             <SummaryCard label="Net P&L"          value={fmt(summary.netPnl)}
-              sub="Invoiced − All Expenses"
+              sub="Income − All Expenses"
               color={summary.netPnl >= 0 ? 'bg-emerald-50 border-emerald-100' : 'bg-red-50 border-red-100'} />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
@@ -348,7 +348,7 @@ export default function PnlReportsPage() {
           {tab === 'clients' && (
             <ReportTable
               loading={clientQuery.isLoading}
-              headers={['Client', 'Invoiced', 'Collected', 'Balance Due', 'Trip Expenses', 'Net P&L']}
+              headers={['Client', 'Income', 'Collected', 'Balance Due', 'Trip Expenses', 'Net P&L']}
               rows={clientRows}
             />
           )}
@@ -379,7 +379,7 @@ export default function PnlReportsPage() {
           {tab === 'trips' && (
             <>
               <p className="text-xs text-gray-400 px-4 pt-3 pb-2">
-                Revenue shown is 0 for trips not yet invoiced (amber). Trip expenses shown only if expense sheet exists.
+                Revenue shown is 0 for trips not yet delivered (amber). Trip expenses shown only if expense sheet exists.
               </p>
               <ReportTable
                 loading={tripQuery.isLoading}
