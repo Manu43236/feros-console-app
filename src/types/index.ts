@@ -2507,6 +2507,8 @@ export interface OrderRegisterRow {
   toState: string
   totalWeight: number
   totalWeightFulfilled?: number
+  loadedWeightQty?: number
+  billingOn: string
   freightRateType: string
   freightRate?: number
   totalFreightAmount?: number
