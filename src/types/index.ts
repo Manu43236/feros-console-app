@@ -951,7 +951,7 @@ export interface StaffProfile {
   emergencyContactName?: string; emergencyContactPhone?: string
   bankName?: string; accountNumber?: string; ifscCode?: string; accountHolderName?: string
   bankBranchName?: string
-  aadharNumber?: string; aadharName?: string
+  aadharNumber?: string; aadharName?: string; panNumber?: string
   nomineeName?: string; nomineeRelation?: string; nomineeDateOfBirth?: string; nomineeAadharNumber?: string
   licenseNumber?: string; licenseExpiryDate?: string
   profilePhotoUrl?: string
@@ -2783,9 +2783,42 @@ export interface CleanerPerformanceRow {
 export interface StaffDirectoryRow {
   staffId: number
   name: string
+  staffNo?: string
   role: string
-  designation: string
-  joiningDate: string
+  designation?: string
+  employmentType?: string
+  status?: string
+  phone?: string
+  dateOfBirth?: string
+  joiningDate?: string
+  address?: string
+  city?: string
+  state?: string
+  pincode?: string
+  emergencyContactName?: string
+  emergencyContactPhone?: string
+  bankName?: string
+  bankBranchName?: string
+  accountHolderName?: string
+  accountNumber?: string
+  ifscCode?: string
+  aadharNumber?: string
+  aadharName?: string
+  panNumber?: string
+  licenseNumber?: string
+  licenseExpiryDate?: string
+  nomineeName?: string
+  nomineeRelation?: string
+  nomineeDateOfBirth?: string
+  nomineeAadharNumber?: string
+  salaryType?: string
+  monthlySalary?: string
+  allowedOffDays?: string
+  skipCalendar?: string
+  canAccessVehicles?: string
+  canAccessEquipment?: string
+  canAccessLeases?: string
+  profilePhotoUrl?: string
 }
 
 export interface StaffRoleStatRow {

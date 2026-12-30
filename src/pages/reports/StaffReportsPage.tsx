@@ -123,15 +123,67 @@ function MechanicTable({ rows, loading }: { rows: TechnicianPerformanceRow[]; lo
   )
 }
 
+// Long free-text values (address, photo URL) wrap within a capped width instead of
+// stretching the row; everything else relies on the table's horizontal scroll.
+const wrap = (v: unknown) =>
+  v != null && v !== ''
+    ? <span className="inline-block max-w-[220px] whitespace-normal break-words align-top">{String(v)}</span>
+    : '—'
+
 function DirectoryTable({ rows, loading }: { rows: StaffDirectoryRow[]; loading: boolean }) {
   return (
     <ReportTable loading={loading}
-      headers={['Name', 'Role', 'Designation', 'Joining Date']}
+      headers={[
+        'Name', 'Staff No.', 'Role', 'Designation', 'Employment Type', 'Status',
+        'Phone', 'Date of Birth', 'Joining Date',
+        'Address', 'City', 'State', 'Pincode',
+        'Emergency Contact', 'Emergency Phone',
+        'Bank Name', 'Bank Branch', 'Account Holder', 'Account Number', 'IFSC Code',
+        'Aadhaar Number', 'Aadhaar Name', 'PAN Number',
+        'License Number', 'License Expiry',
+        'Nominee Name', 'Nominee Relation', 'Nominee DOB', 'Nominee Aadhaar',
+        'Salary Type', 'Monthly Salary', 'Allowed Off Days', 'Skip Calendar',
+        'Vehicles Access', 'Equipment Access', 'Leases Access',
+        'Profile Photo',
+      ]}
       rows={rows.map(r => [
         <span className="font-medium text-feros-navy">{r.name}</span>,
+        dash(r.staffNo),
         dash(r.role),
         dash(r.designation),
+        dash(r.employmentType),
+        dash(r.status),
+        dash(r.phone),
+        dash(r.dateOfBirth),
         dash(r.joiningDate),
+        wrap(r.address),
+        dash(r.city),
+        dash(r.state),
+        dash(r.pincode),
+        dash(r.emergencyContactName),
+        dash(r.emergencyContactPhone),
+        dash(r.bankName),
+        dash(r.bankBranchName),
+        dash(r.accountHolderName),
+        dash(r.accountNumber),
+        dash(r.ifscCode),
+        dash(r.aadharNumber),
+        dash(r.aadharName),
+        dash(r.panNumber),
+        dash(r.licenseNumber),
+        dash(r.licenseExpiryDate),
+        dash(r.nomineeName),
+        dash(r.nomineeRelation),
+        dash(r.nomineeDateOfBirth),
+        dash(r.nomineeAadharNumber),
+        dash(r.salaryType),
+        dash(r.monthlySalary),
+        dash(r.allowedOffDays),
+        dash(r.skipCalendar),
+        dash(r.canAccessVehicles),
+        dash(r.canAccessEquipment),
+        dash(r.canAccessLeases),
+        wrap(r.profilePhotoUrl),
       ])}
     />
   )
@@ -229,8 +281,13 @@ export default function StaffReportsPage() {
   const nameQuery = nameSearch.trim().toLowerCase()
   const filteredDirectoryRows = directoryRows.filter(r => {
     if (roleFilter !== 'all' && r.role !== roleFilter) return false
-    if (monthFilter && !r.joiningDate.startsWith(monthFilter)) return false
-    if (nameQuery && !r.name.toLowerCase().includes(nameQuery)) return false
+    if (monthFilter && !(r.joiningDate ?? '').startsWith(monthFilter)) return false
+    if (nameQuery) {
+      // search name + common identifiers (staff no, phone, account, Aadhaar, IFSC)
+      const haystack = [r.name, r.staffNo, r.phone, r.accountNumber, r.aadharNumber, r.panNumber, r.ifscCode]
+        .filter(Boolean).join(' ').toLowerCase()
+      if (!haystack.includes(nameQuery)) return false
+    }
     return true
   })
   const directoryFiltered = roleFilter !== 'all' || monthFilter !== '' || nameSearch !== ''
@@ -281,9 +338,9 @@ export default function StaffReportsPage() {
                 className="w-44 h-9 border rounded-md px-2 text-sm" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Search Name</label>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Search</label>
               <input type="text" value={nameSearch} onChange={e => setNameSearch(e.target.value)}
-                placeholder="Search by name…" className="w-52 h-9 border rounded-md px-2 text-sm" />
+                placeholder="Name, staff no, phone, A/C, Aadhaar, PAN…" className="w-64 h-9 border rounded-md px-2 text-sm" />
             </div>
             {directoryFiltered && (
               <Button variant="ghost" size="sm" onClick={clearDirectoryFilters} className="gap-1.5 text-gray-500">

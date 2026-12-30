@@ -47,6 +47,11 @@ const profileSchema = z.object({
   bankBranchName:        z.string().optional(),
   aadharNumber:          z.string().optional(),
   aadharName:            z.string().optional(),
+  // PAN is optional; when given it's normalised to uppercase and must be a valid PAN (ABCDE1234F).
+  panNumber:             z.preprocess(
+    v => (typeof v === 'string' ? v.trim().toUpperCase() : v),
+    z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'Invalid PAN (e.g. ABCDE1234F)').optional().or(z.literal('')),
+  ),
   nomineeName:           z.string().optional(),
   nomineeRelation:       z.string().optional(),
   nomineeDateOfBirth:    z.string().optional(),
@@ -387,6 +392,7 @@ export function StaffDetailPage() {
         bankBranchName:        profile.bankBranchName ?? '',
         aadharNumber:          profile.aadharNumber ?? '',
         aadharName:            profile.aadharName ?? '',
+        panNumber:             profile.panNumber ?? '',
         nomineeName:           profile.nomineeName ?? '',
         nomineeRelation:       profile.nomineeRelation ?? '',
         nomineeDateOfBirth:    profile.nomineeDateOfBirth?.split('T')[0] ?? '',
@@ -744,6 +750,11 @@ export function StaffDetailPage() {
               <div className="space-y-1.5">
                 <Label>Name as per Aadhar</Label>
                 <Input {...register('aadharName')} disabled={isSupervisor} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>PAN Number</Label>
+                <Input placeholder="ABCDE1234F" className="uppercase" {...register('panNumber')} disabled={isSupervisor} />
+                {errors.panNumber && <p className="text-red-500 text-xs">{errors.panNumber.message}</p>}
               </div>
               <div className="space-y-1.5">
                 <Label>Nominee Name</Label>
